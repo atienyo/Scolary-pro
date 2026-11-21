@@ -143,6 +143,45 @@ Nous vous informons que l'échéance pour la *${installmentTitle}* de votre enfa
     window.open(waUrl, '_blank');
   },
 
+  // Envoi d'un lien de paiement en ligne Moneroo au parent par WhatsApp
+  sendPaymentLinkViaWhatsApp(
+    student: Student,
+    checkoutUrl: string,
+    amount: number,
+    installmentTarget: string,
+    schoolConfig: SchoolConfig
+  ) {
+    const rawPhone = student.guardianPhone || '';
+    let cleanPhone = rawPhone.replace(/[^0-9]/g, '');
+    if (cleanPhone.length === 10 && cleanPhone.startsWith('0')) {
+      cleanPhone = '225' + cleanPhone.slice(1);
+    }
+
+    const message =
+`💳 *PAIEMENT EN LIGNE - FRAIS DE SCOLARITÉ*
+*${schoolConfig.name.toUpperCase()}*
+━━━━━━━━━━━━━━━━━━━━
+Bonjour ${student.guardianRelation} ${student.guardianName},
+
+Vous pouvez régler la scolarité de *${student.lastName} ${student.firstName}* (Classe : *${student.className}*) directement depuis votre téléphone.
+
+• *Motif :* ${installmentTarget}
+• *Montant :* *${formatCurrency(amount, schoolConfig.currency)}*
+
+👉 Payer maintenant (Wave, Orange Money, MTN, Moov ou carte) :
+${checkoutUrl}
+
+✅ Votre reçu officiel est émis automatiquement dès la confirmation du paiement.
+📞 Service Caisse : ${schoolConfig.phone}`;
+
+    const encodedText = encodeURIComponent(message);
+    const waUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodedText}`
+      : `https://wa.me/?text=${encodedText}`;
+
+    window.open(waUrl, '_blank');
+  },
+
   // Envoi par SMS direct (via protocole sms:)
   sendSMS(phone: string, text: string) {
     const cleanPhone = phone.replace(/[^0-9+]/g, '');

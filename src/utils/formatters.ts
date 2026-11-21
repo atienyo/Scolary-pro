@@ -146,6 +146,8 @@ export function getMethodDetails(method: PaymentMethod): { label: string; iconNa
       return { label: 'Virement Bancaire', iconName: 'Landmark', color: '#4338ca', bg: '#ede9fe' };
     case 'CARTE':
       return { label: 'Carte Bancaire', iconName: 'CreditCard', color: '#0d9488', bg: '#ccfbf1' };
+    case 'MONEROO':
+      return { label: 'Moneroo (en ligne)', iconName: 'Globe', color: '#7c3aed', bg: '#f3e8ff' };
     default:
       return { label: method, iconName: 'CircleDollarSign', color: '#64748b', bg: '#f1f5f9' };
   }

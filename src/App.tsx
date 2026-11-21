@@ -147,14 +147,19 @@ export function App() {
     loadRemoteData();
   }, []);
 
+  // Adds a payment already persisted elsewhere (realtime, Moneroo server) without duplicating it
+  const mergeIncomingPayment = (newPayment: PaymentTransaction) => {
+    setPayments((prev) => {
+      if (prev.some((p) => p.id === newPayment.id || p.receiptNumber === newPayment.receiptNumber)) return prev;
+      return [newPayment, ...prev];
+    });
+  };
+
   // Supabase Realtime Live Subscription
   useEffect(() => {
     const unsubscribe = realtimeService.subscribe({
       onPaymentInsert: (newPayment) => {
-        setPayments((prev) => {
-          if (prev.some((p) => p.id === newPayment.id || p.receiptNumber === newPayment.receiptNumber)) return prev;
-          return [newPayment, ...prev];
-        });
+        mergeIncomingPayment(newPayment);
         setLiveNotification({
           title: '⚡ Paiement Encaissé en Temps Réel !',
           subtitle: `${newPayment.studentName} (${newPayment.className}) • ${newPayment.installmentTarget}`,
@@ -421,6 +426,7 @@ export function App() {
             activeCashierName={activeCashierName}
             initialStudentId={cashierPreselectedStudentId}
             onPaymentSuccess={handlePaymentSuccess}
+            onRemotePaymentReceived={mergeIncomingPayment}
             onViewReceipt={(p, rem, tot) => handleViewReceipt(p, rem, tot)}
             onOpenDailyRegister={() => setShowDailyRegister(true)}
           />

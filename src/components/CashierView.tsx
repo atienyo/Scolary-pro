@@ -26,7 +26,8 @@ import {
   ShieldCheck,
   TrendingUp,
   Landmark,
-  Wallet
+  Wallet,
+  Globe
 } from 'lucide-react';
 import { 
   Student, 
@@ -43,6 +44,8 @@ import {
   formatPaymentMethod
 } from '../utils/formatters';
 import { notificationService } from '../services/notificationService';
+import { monerooService } from '../services/monerooService';
+import { MonerooCheckoutModal } from './MonerooCheckoutModal';
 
 interface CashierViewProps {
   students: Student[];
@@ -52,6 +55,8 @@ interface CashierViewProps {
   activeCashierName: string;
   initialStudentId?: string | null;
   onPaymentSuccess: (payment: PaymentTransaction) => void;
+  // Paiement déjà enregistré en base par le serveur (Moneroo) : mise à jour de l'état uniquement
+  onRemotePaymentReceived: (payment: PaymentTransaction) => void;
   onViewReceipt: (payment: PaymentTransaction, remaining: number, total: number) => void;
   onOpenDailyRegister?: () => void;
 }
@@ -99,6 +104,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
   activeCashierName,
   initialStudentId,
   onPaymentSuccess,
+  onRemotePaymentReceived,
   onViewReceipt,
   onOpenDailyRegister,
 }) => {
@@ -112,6 +118,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
   const [cashGiven, setCashGiven] = useState<number>(0);
   const [notes, setNotes] = useState<string>('');
   const [recentFilterMethod, setRecentFilterMethod] = useState<string>('ALL');
+  const [monerooCheckout, setMonerooCheckout] = useState<{ student: Student; amount: number; target: string } | null>(null);
 
   // Sync selectedStudentId when initialStudentId changes
   useEffect(() => {
@@ -170,7 +177,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
       totalAmount += p.amount;
       if (p.method === 'ESPECES') {
         totalCash += p.amount;
-      } else if (p.method === 'WAVE' || p.method === 'ORANGE_MONEY' || p.method === 'MTN_MOMO') {
+      } else if (p.method === 'WAVE' || p.method === 'ORANGE_MONEY' || p.method === 'MTN_MOMO' || p.method === 'MONEROO') {
         totalMobileMoney += p.amount;
       } else {
         totalBank += p.amount;
@@ -300,6 +307,13 @@ export const CashierView: React.FC<CashierViewProps> = ({
     e.preventDefault();
     if (!selectedStudent || paymentAmount <= 0) return;
 
+    // Paiement en ligne : la quittance sera émise par le serveur après confirmation Moneroo
+    if (paymentMethod === 'MONEROO') {
+      if (!monerooService.isAvailable()) return;
+      setMonerooCheckout({ student: selectedStudent, amount: Math.round(paymentAmount), target: targetInstallment });
+      return;
+    }
+
     // Generate unique official receipt number
     const randomSeq = Math.floor(1000 + Math.random() * 9000);
     const receiptNum = `REC-24-${randomSeq}`;
@@ -345,6 +359,8 @@ export const CashierView: React.FC<CashierViewProps> = ({
     setNotes('');
     setCashGiven(0);
   };
+
+  const isSubmitDisabled = paymentAmount <= 0 || (paymentMethod === 'MONEROO' && !monerooService.isAvailable());
 
   // Recent payments recorded in current session
   const filteredRecentPayments = useMemo(() => {
@@ -1503,6 +1519,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
                     { id: 'CHEQUE', label: 'Chèque', color: '#6366f1', bg: '#e0e7ff', icon: FileText },
                     { id: 'VIREMENT_BANCAIRE', label: 'Virement', color: '#4338ca', bg: '#ede9fe', icon: Landmark },
                     { id: 'CARTE', label: 'Carte Bancaire', color: '#0d9488', bg: '#ccfbf1', icon: CreditCard },
+                    { id: 'MONEROO', label: 'Lien Moneroo', color: '#7c3aed', bg: '#f3e8ff', icon: Globe },
                   ].map((method) => {
                     const Icon = method.icon;
                     const isSelected = paymentMethod === method.id;
@@ -1538,8 +1555,28 @@ export const CashierView: React.FC<CashierViewProps> = ({
                 </div>
               </div>
 
-              {/* Dynamic Sub-form: Cash Calculator (Espèces) OR Reference (Mobile Money / Bank) */}
-              {paymentMethod === 'ESPECES' ? (
+              {/* Dynamic Sub-form: Moneroo online link OR Cash Calculator (Espèces) OR Reference (Mobile Money / Bank) */}
+              {paymentMethod === 'MONEROO' ? (
+                <div style={{
+                  background: monerooService.isAvailable() ? '#faf5ff' : '#fffbeb',
+                  border: `1.5px solid ${monerooService.isAvailable() ? '#e9d5ff' : '#fde68a'}`,
+                  borderRadius: 'var(--radius-md)',
+                  padding: '1rem 1.25rem',
+                  marginBottom: '1.5rem',
+                  fontSize: '0.82rem',
+                  color: monerooService.isAvailable() ? '#6b21a8' : '#92400e',
+                  display: 'flex',
+                  gap: '0.6rem',
+                  alignItems: 'flex-start'
+                }}>
+                  {monerooService.isAvailable() ? <Globe size={18} style={{ flexShrink: 0 }} /> : <AlertTriangle size={18} style={{ flexShrink: 0 }} />}
+                  <span>
+                    {monerooService.isAvailable()
+                      ? "Un lien de paiement sécurisé est généré pour le parent (QR code au guichet ou envoi WhatsApp). Il paie par Wave, Orange Money, MTN, Moov ou carte, et la quittance est émise automatiquement dès la confirmation de Moneroo."
+                      : "Le paiement en ligne Moneroo nécessite la connexion à Supabase. Configurez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY."}
+                  </span>
+                </div>
+              ) : paymentMethod === 'ESPECES' ? (
                 <div style={{
                   background: '#f0fdf4',
                   border: '1.5px solid #a7f3d0',
@@ -1663,7 +1700,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={paymentAmount <= 0}
+                disabled={isSubmitDisabled}
                 className="btn btn-primary"
                 style={{
                   width: '100%',
@@ -1674,13 +1711,18 @@ export const CashierView: React.FC<CashierViewProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '0.6rem',
-                  opacity: paymentAmount <= 0 ? 0.6 : 1,
-                  cursor: paymentAmount <= 0 ? 'not-allowed' : 'pointer',
-                  boxShadow: paymentAmount > 0 ? '0 6px 20px rgba(59, 91, 219, 0.3)' : 'none'
+                  opacity: isSubmitDisabled ? 0.6 : 1,
+                  cursor: isSubmitDisabled ? 'not-allowed' : 'pointer',
+                  boxShadow: !isSubmitDisabled ? '0 6px 20px rgba(59, 91, 219, 0.3)' : 'none',
+                  ...(paymentMethod === 'MONEROO' ? { background: '#7c3aed' } : {})
                 }}
               >
-                <CheckCircle2 size={22} />
-                <span>Valider le Paiement & Émettre la Quittance</span>
+                {paymentMethod === 'MONEROO' ? <Globe size={22} /> : <CheckCircle2 size={22} />}
+                <span>
+                  {paymentMethod === 'MONEROO'
+                    ? 'Générer le Lien de Paiement Moneroo'
+                    : 'Valider le Paiement & Émettre la Quittance'}
+                </span>
               </button>
 
             </form>
@@ -1806,6 +1848,27 @@ export const CashierView: React.FC<CashierViewProps> = ({
         </div>
 
       </div>
+
+      {/* Online payment link (Moneroo) */}
+      {monerooCheckout && (
+        <MonerooCheckoutModal
+          student={monerooCheckout.student}
+          amount={monerooCheckout.amount}
+          installmentTarget={monerooCheckout.target}
+          schoolConfig={schoolConfig}
+          onClose={() => setMonerooCheckout(null)}
+          onPaymentConfirmed={(payment) => {
+            playCashierChime();
+            onRemotePaymentReceived(payment);
+            setPaymentAmount(0);
+            setNotes('');
+          }}
+          onViewReceipt={(payment) => {
+            setMonerooCheckout(null);
+            onViewReceipt(payment, financialSummary?.remainingBalance ?? 0, financialSummary?.totalDue ?? 0);
+          }}
+        />
+      )}
     </div>
   );
 };
