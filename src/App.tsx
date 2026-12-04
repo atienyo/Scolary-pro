@@ -218,11 +218,30 @@ export function App() {
         });
         setTimeout(() => setLiveNotification(null), 5000);
       },
-      onFeePlanUpdate: (updatedPlan) => {
-        setFeePlans((prev) => prev.map((p) => (p.classId === updatedPlan.classId ? updatedPlan : p)));
+      // Élève modifié ou supprimé depuis un autre poste
+      onStudentUpdate: (updatedStudent) => {
+        setStudents((prev) => prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s)));
       },
+      onStudentDelete: (studentId) => {
+        setStudents((prev) => prev.filter((s) => s.id !== studentId));
+      },
+      // Classe créée ou modifiée ailleurs : on l'ajoute si elle n'existe pas encore ici
+      onFeePlanUpdate: (updatedPlan) => {
+        setFeePlans((prev) =>
+          prev.some((p) => p.classId === updatedPlan.classId)
+            ? prev.map((p) => (p.classId === updatedPlan.classId ? updatedPlan : p))
+            : [...prev, updatedPlan]
+        );
+      },
+      onFeePlanDelete: (classId) => {
+        setFeePlans((prev) => prev.filter((p) => p.classId !== classId));
+      },
+      // Mêmes valeurs par défaut qu'au chargement pour les champs vides
       onSchoolConfigUpdate: (updatedConfig) => {
-        setSchoolConfig(updatedConfig);
+        const filled = Object.fromEntries(
+          Object.entries(updatedConfig).filter(([, value]) => value !== null && value !== undefined)
+        );
+        setSchoolConfig((prev) => ({ ...initialSchoolConfig, ...prev, ...filled } as SchoolConfig));
       }
     });
 

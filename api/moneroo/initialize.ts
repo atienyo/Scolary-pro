@@ -54,7 +54,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) {
     return json({ error: 'Montant invalide.' }, 400);
   }
-  const customerEmail = (body.customerEmail || '').trim();
+  const customerEmail = String(body.customerEmail || '').trim().slice(0, 254);
   if (!EMAIL_RE.test(customerEmail)) {
     return json({ error: "Une adresse e-mail valide est obligatoire pour Moneroo." }, 400);
   }
@@ -108,7 +108,7 @@ export async function POST(request: Request): Promise<Response> {
     currency,
     installmentTarget,
     customerEmail,
-    customerPhone: body.customerPhone || null,
+    customerPhone: body.customerPhone ? String(body.customerPhone).slice(0, 32) : null,
     initiatedBy,
     schoolName,
   });

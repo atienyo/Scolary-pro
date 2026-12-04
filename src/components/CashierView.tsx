@@ -308,7 +308,8 @@ export const CashierView: React.FC<CashierViewProps> = ({
   // Handle submit payment
   const handleProcessPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStudent || paymentAmount <= 0 || isSubmitting) return;
+    if (!selectedStudent || !Number.isFinite(paymentAmount) || paymentAmount <= 0 || isSubmitting) return;
+    if (paymentMethod === 'ESPECES' && cashGiven > 0 && cashGiven < paymentAmount) return;
 
     // Paiement en ligne : la quittance sera émise par le serveur après confirmation Moneroo
     if (paymentMethod === 'MONEROO') {
@@ -370,7 +371,14 @@ export const CashierView: React.FC<CashierViewProps> = ({
     setCashGiven(0);
   };
 
-  const isSubmitDisabled = isSubmitting || paymentAmount <= 0 || (paymentMethod === 'MONEROO' && !monerooService.isAvailable());
+  // Espèces : si le montant remis est saisi, il doit couvrir le paiement
+  const isCashInsufficient = paymentMethod === 'ESPECES' && cashGiven > 0 && cashGiven < paymentAmount;
+  const isSubmitDisabled =
+    isSubmitting ||
+    !Number.isFinite(paymentAmount) ||
+    paymentAmount <= 0 ||
+    isCashInsufficient ||
+    (paymentMethod === 'MONEROO' && !monerooService.isAvailable());
 
   // Recent payments recorded in current session
   const filteredRecentPayments = useMemo(() => {
@@ -1655,8 +1663,13 @@ export const CashierView: React.FC<CashierViewProps> = ({
                         value={cashGiven || ''}
                         onChange={(e) => setCashGiven(Number(e.target.value))}
                         className="form-input"
-                        style={{ fontSize: '1.25rem', fontWeight: 900, borderColor: '#86efac', background: '#ffffff' }}
+                        style={{ fontSize: '1.25rem', fontWeight: 900, borderColor: isCashInsufficient ? '#ef4444' : '#86efac', background: '#ffffff' }}
                       />
+                      {isCashInsufficient && (
+                        <div style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700, marginTop: '0.3rem' }}>
+                          Montant remis insuffisant : il manque {formatCurrency(paymentAmount - cashGiven, schoolConfig.currency)}.
+                        </div>
+                      )}
                     </div>
 
                     <div style={{

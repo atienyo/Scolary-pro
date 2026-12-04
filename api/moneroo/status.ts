@@ -32,9 +32,14 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
+  // Page publique : uniquement les champs du reçu (pas de school_id ni de colonnes internes)
   let payment = null;
   if (row.status === 'completed' && row.paymentId) {
-    const { data } = await db.from('payments').select('*').eq('id', row.paymentId).maybeSingle();
+    const { data } = await db
+      .from('payments')
+      .select('id, receiptNumber, studentId, studentName, studentMatricule, className, amount, method, reference, cashierName, timestamp, notes, installmentTarget')
+      .eq('id', row.paymentId)
+      .maybeSingle();
     payment = data;
   }
 

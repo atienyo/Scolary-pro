@@ -19,7 +19,7 @@ npx vercel dev    # Vite + the /api serverless functions (needed to exercise Mon
 
 There is no test framework and there are no tests.
 
-Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling.
+Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, then `supabase_cachet.sql`, then `supabase_storage.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling. `supabase_schema.sql` enables RLS but creates **no** policy: never add a `USING (true)` policy there, it would expose every school's data.
 
 ## Architecture
 
@@ -81,3 +81,4 @@ IDs are built in the browser: `pay-<uuid>`, `std-<uuid>`, `MAT-…`, and `inst-�
 - `.agents/mcp_config.json` (gitignored): Supabase MCP server config.
 - `izisaas mobile money skills/`: reference docs and example adapters for Stripe, Moneroo, Bictorys and PayTech. It is not part of the build. Moneroo is implemented in `api/`. For another provider, reuse the pattern in `api/_lib/onlinePayments.ts`.
 - `supabase_cachet.sql` adds the `school_config` column `"stampUrl"` (stamp image printed on receipts and in the PDF). Run it after `supabase_multi_ecoles.sql`. Until it is run, `saveSchoolConfig` saves the other fields and reports that the stamp was not saved.
+- `supabase_storage.sql` creates the two Storage buckets and restricts uploads, replacements and deletions to the folder `<school id>/…` of a school the user belongs to (function `owns_storage_folder`). Reading stays public through the file URL.

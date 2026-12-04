@@ -8,6 +8,7 @@ export interface RealtimeHandlers {
   onStudentUpdate?: (student: Student) => void;
   onStudentDelete?: (studentId: string) => void;
   onFeePlanUpdate?: (plan: ClassFeePlan) => void;
+  onFeePlanDelete?: (classId: string) => void;
   onSchoolConfigUpdate?: (config: SchoolConfig) => void;
 }
 
@@ -59,11 +60,13 @@ export const realtimeService = {
           }
         }
       )
+      // Supabase ne sait pas filtrer les suppressions : on écoute sans filtre et l'ancienne
+      // ligne ne contient que la clé primaire. Un id inconnu localement est simplement ignoré.
       .on(
         'postgres_changes',
-        { event: 'DELETE', schema: 'public', table: 'students', filter },
+        { event: 'DELETE', schema: 'public', table: 'students' },
         (payload) => {
-          if (handlers.onStudentDelete && payload.old) {
+          if (handlers.onStudentDelete && payload.old?.id) {
             handlers.onStudentDelete(payload.old.id);
           }
         }
@@ -71,10 +74,30 @@ export const realtimeService = {
       // Fee Plans changes
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'fee_plans', filter },
+        { event: 'INSERT', schema: 'public', table: 'fee_plans', filter },
         (payload) => {
           if (handlers.onFeePlanUpdate && payload.new) {
             handlers.onFeePlanUpdate(payload.new as ClassFeePlan);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'fee_plans', filter },
+        (payload) => {
+          if (handlers.onFeePlanUpdate && payload.new) {
+            handlers.onFeePlanUpdate(payload.new as ClassFeePlan);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'fee_plans' },
+        (payload) => {
+          // Clé primaire (school_id, "classId") : on vérifie l'école avant de retirer la classe
+          const old = payload.old as { school_id?: string; classId?: string } | undefined;
+          if (handlers.onFeePlanDelete && old?.classId && old.school_id === schoolId) {
+            handlers.onFeePlanDelete(old.classId);
           }
         }
       )

@@ -212,6 +212,8 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
                       setIsUploadingPhoto(false);
                       if (res.url) {
                         setAvatarUrl(res.url);
+                      } else if (res.error) {
+                        alert(res.error);
                       }
                     }
                   }}

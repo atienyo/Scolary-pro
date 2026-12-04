@@ -454,6 +454,8 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
                       setIsUploadingLogo(false);
                       if (res.url) {
                         setFormData({ ...formData, logoUrl: res.url });
+                      } else if (res.error) {
+                        alert(res.error);
                       }
                     }
                   }}

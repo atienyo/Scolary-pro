@@ -85,41 +85,12 @@ CREATE INDEX IF NOT EXISTS idx_students_matricule ON students(matricule);
 CREATE INDEX IF NOT EXISTS idx_payments_student ON payments("studentId");
 CREATE INDEX IF NOT EXISTS idx_payments_receipt ON payments("receiptNumber");
 
--- Activation de Row Level Security (RLS) avec accès public (pour anon key)
+-- Row Level Security activée SANS accès public.
+-- Les règles d'accès (chaque utilisateur ne voit que son école) sont créées par
+-- supabase_multi_ecoles.sql, à exécuter juste après ce script.
+-- NE JAMAIS ajouter ici de policy « USING (true) » : elle rouvrirait toutes les
+-- données de toutes les écoles à n'importe qui (les policies s'additionnent).
 ALTER TABLE school_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fee_plans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE students ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "Allow public select on school_config" ON school_config FOR SELECT USING (true);
-CREATE POLICY "Allow public insert/update on school_config" ON school_config FOR ALL USING (true);
-
-CREATE POLICY "Allow public select on fee_plans" ON fee_plans FOR SELECT USING (true);
-CREATE POLICY "Allow public insert/update on fee_plans" ON fee_plans FOR ALL USING (true);
-
-CREATE POLICY "Allow public select on students" ON students FOR SELECT USING (true);
-CREATE POLICY "Allow public insert/update/delete on students" ON students FOR ALL USING (true);
-
-CREATE POLICY "Allow public select on payments" ON payments FOR SELECT USING (true);
-CREATE POLICY "Allow public insert/update on payments" ON payments FOR ALL USING (true);
-
--- Données initiales pour l'école
-INSERT INTO school_config (
-  id, "name", "shortName", motto, code, address, city, country, phone, email, currency, "academicYear", "directorName", "bursarName", "stampText"
-) VALUES (
-  'school-001',
-  'Complexe Scolaire d''Excellence Saint-Joseph',
-  'CS Saint-Joseph',
-  'Discipline - Travail - Succès',
-  'CS-STJ-2026',
-  'Boulevard de la Paix, Cocody Riviera 3',
-  'Abidjan',
-  'Côte d''Ivoire',
-  '+225 07 08 09 10 11',
-  'contact@saintjoseph-ci.edu',
-  'XOF',
-  '2025 - 2026',
-  'M. KOUASSI Jean-Baptiste',
-  'Mme TOURE Aminata',
-  'VU ET APPROUVÉ - SERVICE COMPTABILITÉ'
-) ON CONFLICT (id) DO NOTHING;

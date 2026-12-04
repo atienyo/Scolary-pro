@@ -3,6 +3,21 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 // Dossier de l'école connectée : les fichiers de chaque école sont rangés séparément
 let schoolFolder = 'sans-ecole';
 
+// Seules les images sont acceptées : l'extension vient du type réel, pas du nom du fichier
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function checkImage(file: File): string | null {
+  if (!IMAGE_EXTENSIONS[file.type]) return 'Format non accepté : choisissez une image PNG, JPEG, WebP ou GIF.';
+  if (file.size > MAX_IMAGE_BYTES) return 'Image trop lourde (5 Mo maximum).';
+  return null;
+}
+
 export const storageService = {
   isConfigured: () => isSupabaseConfigured,
 
@@ -12,12 +27,14 @@ export const storageService = {
 
   // Upload du logo de l'école
   async uploadSchoolLogo(file: File): Promise<{ url: string | null; error?: string }> {
+    const invalid = checkImage(file);
+    if (invalid) return { url: null, error: invalid };
     if (!supabase) {
       return this.readFileAsDataUrl(file);
     }
 
     try {
-      const fileExt = file.name.split('.').pop() || 'png';
+      const fileExt = IMAGE_EXTENSIONS[file.type];
       const fileName = `logo_${Date.now()}.${fileExt}`;
       const filePath = `${schoolFolder}/logos/${fileName}`;
 
@@ -45,12 +62,14 @@ export const storageService = {
 
   // Upload du cachet / tampon officiel
   async uploadSchoolStamp(file: File): Promise<{ url: string | null; error?: string }> {
+    const invalid = checkImage(file);
+    if (invalid) return { url: null, error: invalid };
     if (!supabase) {
       return this.readFileAsDataUrl(file);
     }
 
     try {
-      const fileExt = file.name.split('.').pop() || 'png';
+      const fileExt = IMAGE_EXTENSIONS[file.type];
       const fileName = `stamp_${Date.now()}.${fileExt}`;
       const filePath = `${schoolFolder}/stamps/${fileName}`;
 
@@ -77,12 +96,14 @@ export const storageService = {
 
   // Upload de la photo d'identité d'un élève
   async uploadStudentAvatar(studentId: string, file: File): Promise<{ url: string | null; error?: string }> {
+    const invalid = checkImage(file);
+    if (invalid) return { url: null, error: invalid };
     if (!supabase) {
       return this.readFileAsDataUrl(file);
     }
 
     try {
-      const fileExt = file.name.split('.').pop() || 'jpg';
+      const fileExt = IMAGE_EXTENSIONS[file.type];
       const cleanStudentId = studentId.replace(/[^a-zA-Z0-9_-]/g, '_');
       const fileName = `${cleanStudentId}_${Date.now()}.${fileExt}`;
       const filePath = `${schoolFolder}/avatars/${fileName}`;
