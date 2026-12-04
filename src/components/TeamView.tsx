@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { UserPlus, Users, Mail, Trash2, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
+import { UserPlus, Users, Mail, Trash2, ShieldCheck, Clock, RefreshCw, MessageCircle, Copy } from 'lucide-react';
 import { TeamEntry, UserRole } from '../types';
 import { supabaseService } from '../services/supabaseService';
 import { ROLE_LABELS } from '../utils/permissions';
@@ -17,6 +17,46 @@ const ROLE_DESCRIPTIONS: Record<Exclude<UserRole, 'ADMIN'>, string> = {
 };
 
 const ASSIGNABLE_ROLES: Exclude<UserRole, 'ADMIN'>[] = ['CASHIER', 'BURSAR', 'DIRECTOR'];
+
+// L'invitation n'envoie pas d'e-mail : le directeur transmet ce message lui-même
+const buildInviteMessage = (email: string, role: UserRole) =>
+  `Bonjour, vous êtes invité(e) comme ${ROLE_LABELS[role]} sur ScolarPay Pro.\n\n` +
+  `1. Ouvrez ${window.location.origin}\n` +
+  `2. Cliquez sur « Créer un compte école » avec l'adresse ${email}\n` +
+  `3. Confirmez votre e-mail avec le lien reçu, puis connectez-vous.\n\n` +
+  `Vous rejoindrez automatiquement notre établissement.`;
+
+const InviteShareButtons: React.FC<{ email: string; role: UserRole; onCopied: () => void }> = ({ email, role, onCopied }) => {
+  const message = buildInviteMessage(email, role);
+  return (
+    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+      <a
+        className="btn btn-outline"
+        style={{ padding: '0.4rem 0.7rem', color: '#15803d', borderColor: '#86efac' }}
+        href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <MessageCircle size={15} /> WhatsApp
+      </a>
+      <button
+        type="button"
+        className="btn btn-outline"
+        style={{ padding: '0.4rem 0.7rem' }}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(message);
+            onCopied();
+          } catch {
+            window.prompt('Copiez ce message :', message);
+          }
+        }}
+      >
+        <Copy size={15} /> Copier le message
+      </button>
+    </div>
+  );
+};
 
 // Gestion de l'équipe de l'école : réservée au directeur (contrôlé aussi par la base)
 export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) => {
@@ -66,7 +106,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) =
     setIsSending(true);
     await run(
       supabaseService.inviteMember(schoolId, email.trim(), role),
-      `Invitation enregistrée pour ${email.trim()}. Demandez-lui de créer son compte avec cette adresse sur ScolarPay : il rejoindra automatiquement votre établissement en tant que ${ROLE_LABELS[role]}.`
+      `Invitation enregistrée pour ${email.trim()}. Aucun e-mail n'est envoyé automatiquement : prévenez cette personne avec le bouton « WhatsApp » ou « Copier le message » dans « Invitations en attente » ci-dessous.`
     );
     setIsSending(false);
     setEmail('');
@@ -228,17 +268,25 @@ export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) =
                   <Clock size={12} /> {ROLE_LABELS[inv.role]} • invité le {formatDate(inv.since)}
                 </div>
               </div>
-              <button
-                className="btn btn-outline"
-                style={{ padding: '0.4rem 0.7rem' }}
-                onClick={() => run(supabaseService.revokeInvitation(inv.refId), `Invitation de ${inv.email} retirée.`)}
-              >
-                Retirer
-              </button>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <InviteShareButtons
+                  email={inv.email}
+                  role={inv.role}
+                  onCopied={() => { setInfo(`Message pour ${inv.email} copié : collez-le dans un SMS ou un e-mail.`); setError(null); }}
+                />
+                <button
+                  className="btn btn-outline"
+                  style={{ padding: '0.4rem 0.7rem' }}
+                  onClick={() => run(supabaseService.revokeInvitation(inv.refId), `Invitation de ${inv.email} retirée.`)}
+                >
+                  Retirer
+                </button>
+              </div>
             </div>
           ))}
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-            La personne invitée crée son compte avec cette adresse e-mail. Après confirmation de son e-mail,
+            ScolarPay n'envoie pas d'e-mail d'invitation : envoyez le message par WhatsApp ou copiez-le.
+            La personne crée son compte avec cette adresse e-mail ; après confirmation de son e-mail,
             elle rejoint automatiquement votre établissement.
           </div>
         </div>
