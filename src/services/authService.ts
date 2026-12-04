@@ -38,6 +38,9 @@ export const authService = {
       });
 
       if (error) {
+        if (/rate limit/i.test(error.message)) {
+          return { user: null, error: "Trop d'e-mails envoyés en peu de temps : la limite d'envoi est atteinte. Réessayez dans une heure." };
+        }
         return { user: null, error: error.message };
       }
 
