@@ -41,6 +41,11 @@ export const authService = {
 
       // Confirmation d'e-mail activée : pas de session tant que le lien n'est pas cliqué.
       // Sans session, l'app ne peut ni créer l'école ni lire les données.
+      // Adresse déjà inscrite : Supabase renvoie un utilisateur sans identité et n'envoie aucun e-mail.
+      if (data.user && !data.session && (data.user.identities?.length ?? 0) === 0) {
+        return { user: null, error: 'Un compte existe déjà avec cette adresse. Connectez-vous, ou utilisez « Mot de passe oublié ».' };
+      }
+
       if (data.user && !data.session) {
         return { user: null, needsConfirmation: true };
       }
