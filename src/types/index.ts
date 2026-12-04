@@ -12,7 +12,14 @@ export type PaymentMethod =
   | 'CARTE'
   | 'MONEROO'; // Paiement en ligne (Mobile Money / Carte) confirmé par le serveur
 
-export type SchoolLevel = 'COLLEGE' | 'LYCEE';
+export type SchoolLevel = 'MATERNELLE' | 'PRIMAIRE' | 'COLLEGE' | 'LYCEE';
+
+// Montants des frais annexes d'une classe (FCFA). Absents = valeurs par défaut (voir utils/levels.ts)
+export interface OptionalFeeAmounts {
+  uniform?: number;
+  canteen?: number;
+  transport?: number;
+}
 
 export type PaymentStatus = 'UP_TO_DATE' | 'LATE' | 'CRITICAL' | 'OVERPAID';
 
@@ -49,6 +56,7 @@ export interface ClassFeePlan {
   level: SchoolLevel;
   totalTuition: number;
   installments: InstallmentDef[];
+  optionalFeeAmounts?: OptionalFeeAmounts;
 }
 
 export interface Student {

@@ -1,5 +1,6 @@
 import { PaymentTransaction, Student, ClassFeePlan, SchoolConfig } from '../types';
 import { calculateStudentFinancials, formatCurrency, formatPaymentMethod } from './formatters';
+import { getLevelLabel } from './levels';
 
 function downloadCSV(csvContent: string, fileName: string) {
   // UTF-8 BOM so Excel opens accents (é, è, à) properly
@@ -85,7 +86,7 @@ export const exportUtils = {
         `"${s.lastName.replace(/"/g, '""')}"`,
         `"${s.firstName.replace(/"/g, '""')}"`,
         `"${s.className}"`,
-        `"${s.level}"`,
+        `"${getLevelLabel(s.level)}"`,
         `"${s.guardianName.replace(/"/g, '""')}"`,
         `"${s.guardianPhone}"`,
         fin.totalDue,

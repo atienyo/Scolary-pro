@@ -131,7 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}>PRO</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-              Collèges & Lycées SaaS
+              De la Maternelle au Lycée
             </div>
           </div>
         </div>

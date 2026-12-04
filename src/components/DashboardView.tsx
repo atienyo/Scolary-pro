@@ -29,6 +29,8 @@ import {
   formatDate
 } from '../utils/formatters';
 import { exportUtils } from '../utils/exportUtils';
+import { SCHOOL_LEVELS } from '../utils/levels';
+import { SchoolLevel } from '../types';
 
 interface DashboardViewProps {
   students: Student[];
@@ -51,10 +53,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const stats = useMemo(() => {
     let totalExpected = 0;
     let totalCollected = 0;
-    let collegeExpected = 0;
-    let collegeCollected = 0;
-    let lyceeExpected = 0;
-    let lyceeCollected = 0;
+    // Montants attendus / encaissés par cycle (maternelle, primaire, collège, lycée)
+    const byLevel = new Map<SchoolLevel, { expected: number; collected: number; students: number }>();
     let upToDateCount = 0;
     let lateCount = 0;
     let criticalCount = 0;
@@ -65,13 +65,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       totalExpected += summary.totalDue;
       totalCollected += summary.totalPaid;
 
-      if (student.level === 'COLLEGE') {
-        collegeExpected += summary.totalDue;
-        collegeCollected += summary.totalPaid;
-      } else {
-        lyceeExpected += summary.totalDue;
-        lyceeCollected += summary.totalPaid;
-      }
+      const level: SchoolLevel = SCHOOL_LEVELS.some((l) => l.value === student.level) ? student.level : 'COLLEGE';
+      const bucket = byLevel.get(level) || { expected: 0, collected: 0, students: 0 };
+      bucket.expected += summary.totalDue;
+      bucket.collected += summary.totalPaid;
+      bucket.students += 1;
+      byLevel.set(level, bucket);
 
       if (summary.hasDueSoonInstallment) {
         dueSoonCount++;
@@ -88,8 +87,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     const totalRemaining = Math.max(0, totalExpected - totalCollected);
     const globalRecoveryRate = totalExpected > 0 ? (totalCollected / totalExpected) * 100 : 0;
-    const collegeRate = collegeExpected > 0 ? (collegeCollected / collegeExpected) * 100 : 0;
-    const lyceeRate = lyceeExpected > 0 ? (lyceeCollected / lyceeExpected) * 100 : 0;
+    // Seuls les cycles qui ont des élèves sont affichés
+    const levelStats = SCHOOL_LEVELS
+      .filter((l) => byLevel.has(l.value))
+      .map((l) => {
+        const b = byLevel.get(l.value)!;
+        const rate = b.expected > 0 ? (b.collected / b.expected) * 100 : 0;
+        return { ...l, expected: b.expected, collected: b.collected, students: b.students, rate: Number(rate.toFixed(1)) };
+      });
 
     // Payment methods breakdown
     const methodTotals: Record<string, number> = {};
@@ -102,12 +107,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       totalCollected,
       totalRemaining,
       globalRecoveryRate: Number(globalRecoveryRate.toFixed(1)),
-      collegeExpected,
-      collegeCollected,
-      collegeRate: Number(collegeRate.toFixed(1)),
-      lyceeExpected,
-      lyceeCollected,
-      lyceeRate: Number(lyceeRate.toFixed(1)),
+      levelStats,
       upToDateCount,
       lateCount,
       criticalCount,
@@ -376,63 +376,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Grid: Level Breakdown + Payment Methods */}
       <div className="dashboard-split-grid">
         
-        {/* Level Performance: Collège vs Lycée */}
+        {/* Recouvrement par cycle */}
         <div className="card">
           <div className="card-header">
             <div>
               <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>Recouvrement par Niveau d'Enseignement</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Comparatif Collège (6ème à 3ème) vs Lycée (2nde à Terminale)</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Comparatif par cycle : Maternelle, Primaire, Collège, Lycée</div>
             </div>
           </div>
 
           <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            {/* Collège */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Building size={16} color="var(--primary)" />
-                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>COLLÈGE (6ème - 3ème)</span>
+            {stats.levelStats.length === 0 && (
+              <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Aucun élève inscrit pour le moment.</div>
+            )}
+            {stats.levelStats.map((lvl) => (
+              <div key={lvl.value}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {lvl.value === 'LYCEE' ? <GraduationCap size={16} color={lvl.color} /> : <Building size={16} color={lvl.color} />}
+                    <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{lvl.label.toUpperCase()} ({lvl.range})</span>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{lvl.students} élève{lvl.students > 1 ? 's' : ''}</span>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontWeight: 800, color: lvl.color, fontSize: '0.95rem' }}>{lvl.rate}%</span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
+                      ({formatCurrency(lvl.collected, schoolConfig.currency)} / {formatCurrency(lvl.expected, schoolConfig.currency)})
+                    </span>
+                  </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontWeight: 800, color: 'var(--primary)', fontSize: '0.95rem' }}>{stats.collegeRate}%</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
-                    ({formatCurrency(stats.collegeCollected, schoolConfig.currency)} / {formatCurrency(stats.collegeExpected, schoolConfig.currency)})
-                  </span>
-                </div>
-              </div>
-              <div style={{ width: '100%', height: '10px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                <div style={{
-                  width: `${stats.collegeRate}%`,
-                  height: '100%',
-                  background: 'var(--primary)',
-                  borderRadius: '999px',
-                }} />
-              </div>
-            </div>
-
-            {/* Lycée */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <GraduationCap size={16} color="#0ea5e9" />
-                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>LYCÉE (2nde - Terminale)</span>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontWeight: 800, color: '#0ea5e9', fontSize: '0.95rem' }}>{stats.lyceeRate}%</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginLeft: '0.4rem' }}>
-                    ({formatCurrency(stats.lyceeCollected, schoolConfig.currency)} / {formatCurrency(stats.lyceeExpected, schoolConfig.currency)})
-                  </span>
+                <div style={{ width: '100%', height: '10px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div style={{
+                    width: `${Math.min(100, lvl.rate)}%`,
+                    height: '100%',
+                    background: lvl.color,
+                    borderRadius: '999px',
+                  }} />
                 </div>
               </div>
-              <div style={{ width: '100%', height: '10px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                <div style={{
-                  width: `${stats.lyceeRate}%`,
-                  height: '100%',
-                  background: '#0ea5e9',
-                  borderRadius: '999px',
-                }} />
-              </div>
-            </div>
+            ))}
 
             {/* Student Payment Health Pie/Bar preview */}
             <div style={{

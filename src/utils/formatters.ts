@@ -1,4 +1,5 @@
 import { Currency, PaymentMethod, PaymentStatus, Student, ClassFeePlan, PaymentTransaction, StudentFinancialSummary } from '../types';
+import { getLevelInfo, getOptionalFeeAmounts } from './levels';
 
 export function formatCurrency(amount: number, currency: Currency = 'XOF'): string {
   const rounded = Math.round(amount);
@@ -35,6 +36,10 @@ export function normalizeClassName(name: string | undefined | null): string {
   n = n.replace(/seconde/g, '2nde');
   n = n.replace(/premiere/g, '1ere');
   n = n.replace(/terminale/g, 'tle');
+  // Maternelle : « Petite section » → ps, « Moyenne section » → ms, « Grande section » → gs
+  n = n.replace(/petitesection/g, 'ps');
+  n = n.replace(/moyennesection/g, 'ms');
+  n = n.replace(/grandesection/g, 'gs');
   
   // Normalize 5e -> 5eme, 6e -> 6eme, etc.
   n = n.replace(/^5e([^m]|$)/, '5eme$1');
@@ -228,7 +233,7 @@ export function calculateStudentFinancials(
   payments: PaymentTransaction[],
   currentDateStr?: string
 ): StudentFinancialSummary {
-  const defaultTotal = student.level === 'LYCEE' ? 450000 : 350000;
+  const defaultTotal = getLevelInfo(student.level).defaultTuition;
   const sNorm = normalizeClassName(student.className);
   
   // Robust matching: by classId, exact normalized className, substring/prefix match, level, or first plan
@@ -264,10 +269,11 @@ export function calculateStudentFinancials(
   // Calculate total base due
   let totalDue = (Number(plan.totalTuition) || defaultTotal) * (1 - discountRate);
 
-  // Optional fees
-  if (student.optionalFees?.uniform) totalDue += 25000;
-  if (student.optionalFees?.canteen) totalDue += 90000; // Trimestre
-  if (student.optionalFees?.transport) totalDue += 75000; // Trimestre
+  // Frais annexes : montants définis par l'école pour la classe (sinon valeurs par défaut)
+  const feeAmounts = getOptionalFeeAmounts(plan);
+  if (student.optionalFees?.uniform) totalDue += feeAmounts.uniform;
+  if (student.optionalFees?.canteen) totalDue += feeAmounts.canteen;
+  if (student.optionalFees?.transport) totalDue += feeAmounts.transport;
 
   const remainingBalance = Math.max(0, totalDue - totalPaid);
 

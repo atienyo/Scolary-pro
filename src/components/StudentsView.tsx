@@ -26,6 +26,7 @@ import {
   SchoolLevel,
   PaymentStatus
 } from '../types';
+import { SCHOOL_LEVELS, getLevelInfo } from '../utils/levels';
 import { 
   formatCurrency, 
   calculateStudentFinancials, 
@@ -187,9 +188,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             onChange={(e) => setSelectedLevel(e.target.value)}
             className="form-select"
           >
-            <option value="ALL">Tous Niveaux (Collège & Lycée)</option>
-            <option value="COLLEGE">Collège (6ème - 3ème)</option>
-            <option value="LYCEE">Lycée (2nde - Tle)</option>
+            <option value="ALL">Tous les niveaux</option>
+            {SCHOOL_LEVELS.map((l) => (
+              <option key={l.value} value={l.value}>{l.label} ({l.range})</option>
+            ))}
           </select>
 
           {/* Filter Class */}
@@ -304,8 +306,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       <span style={{
                         padding: '0.2rem 0.5rem',
                         borderRadius: '4px',
-                        background: student.level === 'COLLEGE' ? '#eff6ff' : '#f0fdf4',
-                        color: student.level === 'COLLEGE' ? '#1d4ed8' : '#15803d',
+                        background: getLevelInfo(student.level).background,
+                        color: getLevelInfo(student.level).color,
                         fontWeight: 700,
                         fontSize: '0.75rem'
                       }}>
