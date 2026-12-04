@@ -116,6 +116,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
     if (res.error) {
       setErrorMsg(res.error);
+    } else if (res.needsConfirmation) {
+      setActiveTab('LOGIN');
+      setSuccessMsg(`Compte créé ! Ouvrez l'e-mail envoyé à ${email}, cliquez sur le lien de confirmation, puis connectez-vous ici.`);
     } else if (res.user) {
       setSuccessMsg('Compte créé avec succès ! Connexion automatique...');
       setTimeout(() => {

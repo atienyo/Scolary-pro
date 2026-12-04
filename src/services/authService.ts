@@ -10,7 +10,7 @@ export const authService = {
     password: string,
     fullName: string,
     role: UserRole
-  ): Promise<{ user: AuthUser | null; error?: string }> {
+  ): Promise<{ user: AuthUser | null; error?: string; needsConfirmation?: boolean }> {
     if (!supabase) {
       // Fallback mode local
       const mockUser: AuthUser = {
@@ -37,6 +37,12 @@ export const authService = {
 
       if (error) {
         return { user: null, error: error.message };
+      }
+
+      // Confirmation d'e-mail activée : pas de session tant que le lien n'est pas cliqué.
+      // Sans session, l'app ne peut ni créer l'école ni lire les données.
+      if (data.user && !data.session) {
+        return { user: null, needsConfirmation: true };
       }
 
       if (data.user) {
@@ -88,6 +94,12 @@ export const authService = {
       });
 
       if (error) {
+        if (/not confirmed/i.test(error.message)) {
+          return { user: null, error: "Adresse e-mail pas encore confirmée : cliquez d'abord sur le lien reçu par e-mail." };
+        }
+        if (/invalid login credentials/i.test(error.message)) {
+          return { user: null, error: 'E-mail ou mot de passe incorrect.' };
+        }
         return { user: null, error: error.message };
       }
 
