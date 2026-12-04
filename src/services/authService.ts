@@ -28,6 +28,8 @@ export const authService = {
         email,
         password,
         options: {
+          // Le lien de confirmation revient sur le site d'inscription (doit figurer dans les Redirect URLs Supabase)
+          emailRedirectTo: window.location.origin,
           data: {
             full_name: fullName,
             role: role
