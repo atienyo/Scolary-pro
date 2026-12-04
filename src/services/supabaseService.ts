@@ -1,15 +1,53 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { SchoolConfig, ClassFeePlan, Student, PaymentTransaction } from '../types';
+import { SchoolConfig, ClassFeePlan, Student, PaymentTransaction, UserRole } from '../types';
 
+// Résultat d'une écriture : l'erreur remonte jusqu'à l'interface au lieu d'être perdue dans la console
+export type WriteResult = { ok: true } | { ok: false; error: string };
+
+export interface SchoolMembership {
+  schoolId: string;
+  role: UserRole;
+}
+
+function fail(context: string, message: string): WriteResult {
+  console.error(`${context}:`, message);
+  return { ok: false, error: message };
+}
+
+/**
+ * Accès aux données Supabase.
+ * Toutes les lectures et écritures sont limitées à UNE école (schoolId).
+ * La base le vérifie aussi (RLS, voir supabase_multi_ecoles.sql) : un utilisateur
+ * ne peut ni lire ni modifier les données d'une autre école.
+ */
 export const supabaseService = {
   isConfigured: () => isSupabaseConfigured,
 
+  // --- ÉCOLE DE L'UTILISATEUR CONNECTÉ ---
+  // Renvoie l'école de l'utilisateur et la crée au premier login. Null en mode démo / local.
+  async ensureMySchool(defaultName?: string): Promise<SchoolMembership | null> {
+    if (!supabase) return null;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return null;
+
+    const { data, error } = await supabase.rpc('ensure_my_school', { p_name: defaultName || null });
+    if (error) {
+      console.error('Erreur récupération de l\'école (supabase_multi_ecoles.sql exécuté ?) :', error.message);
+      return null;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.out_school_id) return null;
+    return { schoolId: row.out_school_id, role: (row.out_role as UserRole) || 'DIRECTOR' };
+  },
+
   // --- SCHOOL CONFIG ---
-  async getSchoolConfig(): Promise<SchoolConfig | null> {
+  async getSchoolConfig(schoolId: string): Promise<SchoolConfig | null> {
     if (!supabase) return null;
     const { data, error } = await supabase
       .from('school_config')
       .select('*')
+      .eq('school_id', schoolId)
+      .order('id', { ascending: true })
       .limit(1)
       .maybeSingle();
 
@@ -20,25 +58,41 @@ export const supabaseService = {
     return data;
   },
 
-  async saveSchoolConfig(config: SchoolConfig): Promise<boolean> {
-    if (!supabase) return false;
+  async saveSchoolConfig(schoolId: string, config: SchoolConfig): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    // Une configuration par école : son id est celui de l'école
     const { error } = await supabase
       .from('school_config')
-      .upsert(config, { onConflict: 'id' });
+      .upsert({ ...config, id: schoolId, school_id: schoolId }, { onConflict: 'id' });
 
     if (error) {
-      console.error('Erreur sauvegarde school_config:', error.message);
-      return false;
+      // Base pas encore migrée (supabase_cachet_frais.sql) : on enregistre le reste et on le signale
+      const missingColumn = /stampUrl|optionalFeeAmounts/.test(error.message);
+      if (missingColumn) {
+        const { stampUrl: _stamp, optionalFeeAmounts: _fees, ...legacyConfig } = config;
+        const retry = await supabase
+          .from('school_config')
+          .upsert({ ...legacyConfig, id: schoolId, school_id: schoolId }, { onConflict: 'id' });
+        if (!retry.error) {
+          if (!config.stampUrl && !config.optionalFeeAmounts) return { ok: true };
+          return fail(
+            'Cachet et tarifs des frais optionnels non enregistrés',
+            'cachet et tarifs des frais optionnels non enregistrés : exécutez le script supabase_cachet_frais.sql dans Supabase'
+          );
+        }
+      }
+      return fail('Erreur sauvegarde school_config', error.message);
     }
-    return true;
+    return { ok: true };
   },
 
   // --- FEE PLANS ---
-  async getFeePlans(): Promise<ClassFeePlan[] | null> {
+  async getFeePlans(schoolId: string): Promise<ClassFeePlan[] | null> {
     if (!supabase) return null;
     const { data, error } = await supabase
       .from('fee_plans')
-      .select('*');
+      .select('*')
+      .eq('school_id', schoolId);
 
     if (error) {
       console.warn('Erreur chargement fee_plans:', error.message);
@@ -47,25 +101,34 @@ export const supabaseService = {
     return data;
   },
 
-  async saveFeePlan(plan: ClassFeePlan): Promise<boolean> {
-    if (!supabase) return false;
-    const { error } = await supabase
-      .from('fee_plans')
-      .upsert(plan, { onConflict: 'classId' });
+  // Enregistre toutes les grilles de l'école et supprime en base les classes retirées
+  async syncFeePlans(schoolId: string, plans: ClassFeePlan[]): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
 
-    if (error) {
-      console.error('Erreur sauvegarde fee_plan:', error.message);
-      return false;
+    if (plans.length > 0) {
+      const { error } = await supabase
+        .from('fee_plans')
+        .upsert(plans.map((p) => ({ ...p, school_id: schoolId })), { onConflict: 'school_id,classId' });
+      if (error) return fail('Erreur sauvegarde fee_plans', error.message);
     }
-    return true;
+
+    let deletion = supabase.from('fee_plans').delete().eq('school_id', schoolId);
+    if (plans.length > 0) {
+      const keep = plans.map((p) => `"${p.classId.replace(/"/g, '')}"`).join(',');
+      deletion = deletion.not('classId', 'in', `(${keep})`);
+    }
+    const { error: deleteError } = await deletion;
+    if (deleteError) return fail('Erreur suppression fee_plans', deleteError.message);
+    return { ok: true };
   },
 
   // --- STUDENTS ---
-  async getStudents(): Promise<Student[] | null> {
+  async getStudents(schoolId: string): Promise<Student[] | null> {
     if (!supabase) return null;
     const { data, error } = await supabase
       .from('students')
       .select('*')
+      .eq('school_id', schoolId)
       .order('lastName', { ascending: true });
 
     if (error) {
@@ -75,39 +138,35 @@ export const supabaseService = {
     return data;
   },
 
-  async addOrUpdateStudent(student: Student): Promise<boolean> {
-    if (!supabase) return false;
+  async addOrUpdateStudent(schoolId: string, student: Student): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
     const { error } = await supabase
       .from('students')
-      .upsert(student, { onConflict: 'id' });
+      .upsert({ ...student, school_id: schoolId }, { onConflict: 'id' });
 
-    if (error) {
-      console.error('Erreur sauvegarde student:', error.message);
-      return false;
-    }
-    return true;
+    if (error) return fail('Erreur sauvegarde student', error.message);
+    return { ok: true };
   },
 
-  async deleteStudent(id: string): Promise<boolean> {
-    if (!supabase) return false;
+  async deleteStudent(schoolId: string, id: string): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
     const { error } = await supabase
       .from('students')
       .delete()
+      .eq('school_id', schoolId)
       .eq('id', id);
 
-    if (error) {
-      console.error('Erreur suppression student:', error.message);
-      return false;
-    }
-    return true;
+    if (error) return fail('Erreur suppression student', error.message);
+    return { ok: true };
   },
 
   // --- PAYMENTS ---
-  async getPayments(): Promise<PaymentTransaction[] | null> {
+  async getPayments(schoolId: string): Promise<PaymentTransaction[] | null> {
     if (!supabase) return null;
     const { data, error } = await supabase
       .from('payments')
       .select('*')
+      .eq('school_id', schoolId)
       .order('timestamp', { ascending: false });
 
     if (error) {
@@ -117,16 +176,25 @@ export const supabaseService = {
     return data;
   },
 
-  async addPayment(payment: PaymentTransaction): Promise<boolean> {
-    if (!supabase) return false;
+  // Numéro de reçu séquentiel attribué par la base : REC-2026-000001, REC-2026-000002…
+  async nextReceiptNumber(schoolId: string): Promise<{ ok: true; receiptNumber: string } | { ok: false; error: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { data, error } = await supabase.rpc('next_receipt_number', { p_school: schoolId });
+    if (error || typeof data !== 'string') {
+      const message = error?.message || 'Numéro de reçu non attribué.';
+      console.error('Erreur numéro de reçu:', message);
+      return { ok: false, error: message };
+    }
+    return { ok: true, receiptNumber: data };
+  },
+
+  async addPayment(schoolId: string, payment: PaymentTransaction): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
     const { error } = await supabase
       .from('payments')
-      .insert(payment);
+      .insert({ ...payment, school_id: schoolId });
 
-    if (error) {
-      console.error('Erreur ajout payment:', error.message);
-      return false;
-    }
-    return true;
+    if (error) return fail('Erreur ajout payment', error.message);
+    return { ok: true };
   }
 };

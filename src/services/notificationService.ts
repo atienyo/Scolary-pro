@@ -1,7 +1,26 @@
 import { PaymentTransaction, Student, SchoolConfig, StudentFinancialSummary } from '../types';
 import { formatCurrency, formatPaymentMethod } from '../utils/formatters';
 
+// Numéro au format international sans "+" pour wa.me (10 chiffres locaux commençant par 0 → préfixe 225)
+export function toWhatsAppPhone(rawPhone: string): string {
+  let cleanPhone = (rawPhone || '').replace(/[^0-9]/g, '');
+  if (cleanPhone.length === 10 && cleanPhone.startsWith('0')) {
+    cleanPhone = '225' + cleanPhone.slice(1);
+  }
+  return cleanPhone;
+}
+
 export const notificationService = {
+  // Ouvre WhatsApp avec un message libre déjà rédigé pour ce numéro
+  openWhatsAppMessage(rawPhone: string, message: string) {
+    const cleanPhone = toWhatsAppPhone(rawPhone);
+    const encodedText = encodeURIComponent(message);
+    const waUrl = cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodedText}`
+      : `https://wa.me/?text=${encodedText}`;
+    window.open(waUrl, '_blank');
+  },
+
   // Envoi d'un reçu officiel par WhatsApp au parent
   sendReceiptViaWhatsApp(
     payment: PaymentTransaction,

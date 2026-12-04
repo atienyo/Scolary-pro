@@ -60,12 +60,28 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (!body.studentId) return json({ error: 'Élève manquant.' }, 400);
 
-  // 3. Données de référence lues côté serveur (on ne fait pas confiance au client)
-  const [{ data: student }, { data: school }] = await Promise.all([
+  // 3. Données de référence lues côté serveur (on ne fait pas confiance au client).
+  //    L'élève doit appartenir à une école dont l'utilisateur est membre.
+  const [{ data: memberships, error: membershipError }, { data: student }] = await Promise.all([
+    db.from('school_members').select('school_id').eq('user_id', userData.user.id),
     db.from('students').select('*').eq('id', body.studentId).maybeSingle(),
-    db.from('school_config').select('*').limit(1).maybeSingle(),
   ]);
-  if (!student) return json({ error: 'Élève introuvable dans la base.' }, 404);
+  if (membershipError) {
+    console.error('[moneroo] lecture school_members', membershipError.message);
+    return json({ error: 'Impossible de vérifier votre école (supabase_multi_ecoles.sql exécuté ?).' }, 500);
+  }
+  const mySchools = new Set((memberships || []).map((m: { school_id: string }) => m.school_id));
+  if (!student || !student.school_id || !mySchools.has(student.school_id)) {
+    return json({ error: 'Élève introuvable dans votre école.' }, 404);
+  }
+
+  const { data: school } = await db
+    .from('school_config')
+    .select('*')
+    .eq('school_id', student.school_id)
+    .order('id', { ascending: true })
+    .limit(1)
+    .maybeSingle();
 
   const currency = String(school?.currency || 'XOF').toUpperCase();
   // Moneroo attend des unités entières pour le XOF ; les autres devises n'ont pas été validées
@@ -83,6 +99,7 @@ export async function POST(request: Request): Promise<Response> {
     id,
     provider: 'moneroo',
     status: 'pending',
+    school_id: student.school_id,
     studentId: student.id,
     studentName,
     studentMatricule: student.matricule,

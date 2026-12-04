@@ -16,7 +16,8 @@ import {
   KeyRound,
   ChevronDown,
   User,
-  Menu
+  Menu,
+  BarChart3
 } from 'lucide-react';
 import { SchoolConfig, UserRole, AuthUser } from '../types';
 
@@ -27,6 +28,7 @@ interface HeaderProps {
   currentUser?: AuthUser | null;
   onOpenCashier: () => void;
   onOpenDailyRegister: () => void;
+  onOpenCashReport?: () => void;
   onQuickSearch: (query: string) => void;
   onLogout?: () => void;
   onOpenChangePassword?: () => void;
@@ -41,6 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentUser,
   onOpenCashier,
   onOpenDailyRegister,
+  onOpenCashReport,
   onQuickSearch,
   onLogout,
   onOpenChangePassword,
@@ -222,6 +225,25 @@ export const Header: React.FC<HeaderProps> = ({
           <FileSpreadsheet size={15} color="var(--primary)" />
           <span>Arrêté</span>
         </button>
+
+        {/* Rapport de caisse mensuel / annuel - Hidden on small mobile */}
+        {onOpenCashReport && (
+          <button
+            onClick={onOpenCashReport}
+            className="btn btn-secondary hide-on-mobile"
+            style={{
+              fontSize: '0.8rem',
+              padding: '0.45rem 0.75rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem'
+            }}
+            title="Rapport des encaissements par mois ou par année"
+          >
+            <BarChart3 size={15} color="var(--primary)" />
+            <span>Rapport</span>
+          </button>
+        )}
 
         {/* Fast Cashier Button */}
         <button

@@ -90,7 +90,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
       // Status filter
       if (selectedStatus !== 'ALL') {
-        const fin = calculateStudentFinancials(s, feePlans, payments);
+        const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
         if (selectedStatus === 'UNPAID') {
           if (fin.remainingBalance <= 0) return false;
         } else if (selectedStatus === 'DUE_SOON') {
@@ -108,7 +108,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
       return matchesSearch && matchesClass && matchesLevel;
     });
-  }, [students, searchTerm, selectedClass, selectedLevel, selectedStatus, feePlans, payments]);
+  }, [students, searchTerm, selectedClass, selectedLevel, selectedStatus, feePlans, payments, schoolConfig.optionalFeeAmounts]);
 
   // Unique classes list
   const classesList = useMemo(() => {
@@ -120,8 +120,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   // Student financial detail for modal
   const detailSummary = useMemo(() => {
     if (!detailStudent) return null;
-    return calculateStudentFinancials(detailStudent, feePlans, payments);
-  }, [detailStudent, feePlans, payments]);
+    return calculateStudentFinancials(detailStudent, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+  }, [detailStudent, feePlans, payments, schoolConfig.optionalFeeAmounts]);
 
   // Student payments for modal
   const detailPayments = useMemo(() => {
@@ -262,7 +262,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </tr>
               ) : (
                 filteredStudents.map((student) => {
-                  const fin = calculateStudentFinancials(student, feePlans, payments);
+                  const fin = calculateStudentFinancials(student, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
                   const statusBadge = getStatusBadge(fin.status);
 
                   return (

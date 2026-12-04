@@ -13,7 +13,34 @@ function downloadCSV(csvContent: string, fileName: string) {
   document.body.removeChild(link);
 }
 
+// Une ligne du rapport de caisse (un jour ou un mois)
+export interface CashReportRow {
+  label: string;
+  count: number;
+  cash: number;
+  mobileMoney: number;
+  bank: number;
+  total: number;
+}
+
 export const exportUtils = {
+  // Export du Rapport de Caisse mensuel / annuel
+  exportCashReportToCSV(periodTitle: string, rows: CashReportRow[], totals: CashReportRow, schoolConfig: SchoolConfig) {
+    const cur = schoolConfig.currency;
+    const headers = ['Période', 'Nb encaissements', `Espèces (${cur})`, `Mobile Money (${cur})`, `Banque (${cur})`, `Total (${cur})`];
+    const toLine = (r: CashReportRow) => [`"${r.label}"`, r.count, r.cash, r.mobileMoney, r.bank, r.total].join(';');
+
+    const csvContent = [
+      `"Rapport de caisse - ${periodTitle.replace(/"/g, '""')}"`,
+      headers.join(';'),
+      ...rows.map(toLine),
+      toLine(totals)
+    ].join('\r\n');
+
+    const safeTitle = periodTitle.replace(/[^a-zA-Z0-9-]+/g, '_');
+    downloadCSV(csvContent, `Rapport_Caisse_${schoolConfig.code}_${safeTitle}.csv`);
+  },
+
   // Export du Journal des Paiements
   exportPaymentsToCSV(payments: PaymentTransaction[], schoolConfig: SchoolConfig) {
     const headers = [
@@ -74,7 +101,7 @@ export const exportUtils = {
     ];
 
     const rows = students.map((s) => {
-      const fin = calculateStudentFinancials(s, feePlans, payments);
+      const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
       const statusLabel = 
         fin.status === 'UP_TO_DATE' ? 'À jour' :
         fin.status === 'LATE' ? 'En retard' :
@@ -125,7 +152,7 @@ export const exportUtils = {
     ];
 
     const rows = overdueStudents.map((s) => {
-      const fin = calculateStudentFinancials(s, feePlans, payments);
+      const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
       return [
         `"${s.matricule}"`,
         `"${s.lastName} ${s.firstName}"`,

@@ -16,7 +16,7 @@ import {
   Edit3
 } from 'lucide-react';
 import { Student, ClassFeePlan, SchoolConfig } from '../types';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, resolveOptionalFees } from '../utils/formatters';
 import { storageService } from '../services/storageService';
 
 interface NewStudentModalProps {
@@ -70,22 +70,25 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
     }
   }, [discountType]);
 
+  // Tarifs des frais optionnels définis par l'école
+  const feeAmounts = useMemo(() => resolveOptionalFees(schoolConfig.optionalFeeAmounts), [schoolConfig.optionalFeeAmounts]);
+
   // Projected annual total
   const projectedTotal = useMemo(() => {
     const baseTuition = selectedPlan ? selectedPlan.totalTuition : 0;
     let total = baseTuition * (1 - discountRate / 100);
-    if (uniform) total += 25000;
-    if (canteen) total += 90000;
-    if (transport) total += 75000;
+    if (uniform) total += feeAmounts.uniform;
+    if (canteen) total += feeAmounts.canteen;
+    if (transport) total += feeAmounts.transport;
     return total;
-  }, [selectedPlan, discountRate, uniform, canteen, transport]);
+  }, [selectedPlan, discountRate, uniform, canteen, transport, feeAmounts]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName || !lastName || !guardianName) return;
 
     const savedStudent: Student = {
-      id: initialStudent?.id || `std-${Date.now()}`,
+      id: initialStudent?.id || `std-${crypto.randomUUID()}`,
       matricule: matricule || `MAT-${Date.now().toString().slice(-6)}`,
       firstName,
       lastName: lastName.toUpperCase(),
@@ -400,15 +403,15 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', justifyContent: 'center' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={uniform} onChange={(e) => setUniform(e.target.checked)} />
-                  <span>Tenue & Uniforme scolaire (+25 000)</span>
+                  <span>Tenue & Uniforme scolaire (+{formatCurrency(feeAmounts.uniform, schoolConfig.currency)})</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={canteen} onChange={(e) => setCanteen(e.target.checked)} />
-                  <span>Demi-pension / Cantine (+90 000)</span>
+                  <span>Demi-pension / Cantine (+{formatCurrency(feeAmounts.canteen, schoolConfig.currency)})</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={transport} onChange={(e) => setTransport(e.target.checked)} />
-                  <span>Transport scolaire (+75 000)</span>
+                  <span>Transport scolaire (+{formatCurrency(feeAmounts.transport, schoolConfig.currency)})</span>
                 </label>
               </div>
             </div>

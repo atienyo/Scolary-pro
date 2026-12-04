@@ -21,6 +21,7 @@ import {
 import { SchoolConfig, Currency } from '../types';
 import { initialSchoolConfig } from '../data/mockData';
 import { storageService } from '../services/storageService';
+import { resolveOptionalFees } from '../utils/formatters';
 
 interface SchoolSettingsViewProps {
   schoolConfig: SchoolConfig;
@@ -40,6 +41,8 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
   useEffect(() => {
     setFormData(schoolConfig);
   }, [schoolConfig]);
+
+  const feeAmounts = resolveOptionalFees(formData.optionalFeeAmounts);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -389,7 +392,54 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Section 5: Identité Visuelle & Stockage Cloud (Supabase Storage) */}
+          {/* Section 5: Tarifs des frais optionnels */}
+          <div style={{ marginBottom: '2rem' }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              paddingBottom: '0.75rem',
+              borderBottom: '1.5px solid var(--border-subtle)',
+              marginBottom: '1.25rem'
+            }}>
+              <Coins size={18} color="#f97316" />
+              <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                5. Tarifs Annuels des Frais Optionnels
+              </h3>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem' }}>
+              {([
+                { key: 'uniform', label: 'Tenue & Uniforme scolaire' },
+                { key: 'canteen', label: 'Demi-pension / Cantine' },
+                { key: 'transport', label: 'Transport scolaire' },
+              ] as const).map(({ key, label }) => (
+                <div key={key} className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label">{label} ({formData.currency === 'XOF' ? 'FCFA' : formData.currency})</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={feeAmounts[key]}
+                    onChange={(e) => {
+                      const value = Math.max(0, Number(e.target.value) || 0);
+                      setFormData((prev) => ({
+                        ...prev,
+                        optionalFeeAmounts: { ...resolveOptionalFees(prev.optionalFeeAmounts), [key]: value }
+                      }));
+                    }}
+                    className="form-input"
+                    style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}
+                  />
+                </div>
+              ))}
+            </div>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem', display: 'block' }}>
+              Ces montants s'ajoutent au total dû des élèves inscrits à l'option. Un changement s'applique aussitôt à tous les élèves concernés (soldes, impayés, reçus).
+            </span>
+          </div>
+
+          {/* Section 6: Identité Visuelle & Stockage Cloud (Supabase Storage) */}
           <div style={{ marginBottom: '2rem' }}>
             <div style={{
               display: 'flex',
@@ -401,7 +451,7 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
             }}>
               <Sparkles size={18} color="#f59e0b" />
               <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                5. Identité Visuelle & Fichiers Cloud (Supabase Storage)
+                6. Identité Visuelle & Fichiers Cloud (Supabase Storage)
               </h3>
             </div>
 
@@ -492,19 +542,29 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
                 <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '0.5rem' }}>
                   Tampon / Cachet Numérique de Caisse
                 </label>
-                <div style={{
-                  width: '60px',
-                  height: '60px',
-                  borderRadius: '50%',
-                  background: '#e0e7ff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 0.75rem',
-                  color: '#4f46e5'
-                }}>
-                  <ShieldCheck size={28} />
-                </div>
+                {formData.stampUrl ? (
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    <img
+                      src={formData.stampUrl}
+                      alt="Cachet officiel"
+                      style={{ maxHeight: '80px', maxWidth: '100%', objectFit: 'contain' }}
+                    />
+                  </div>
+                ) : (
+                  <div style={{
+                    width: '60px',
+                    height: '60px',
+                    borderRadius: '50%',
+                    background: '#e0e7ff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    margin: '0 auto 0.75rem',
+                    color: '#4f46e5'
+                  }}>
+                    <ShieldCheck size={28} />
+                  </div>
+                )}
                 <input
                   type="file"
                   id="stamp-upload"
@@ -517,7 +577,9 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
                       const res = await storageService.uploadSchoolStamp(file);
                       setIsUploadingStamp(false);
                       if (res.url) {
-                        alert('Cachet officiel sauvegardé avec succès dans Supabase Storage !');
+                        setFormData((prev) => ({ ...prev, stampUrl: res.url || undefined }));
+                      } else {
+                        alert(res.error || 'Impossible de lire l\'image du cachet.');
                       }
                     }
                   }}
@@ -539,10 +601,19 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
                   }}
                 >
                   <Upload size={14} />
-                  <span>{isUploadingStamp ? 'Upload en cours...' : 'Uploader le Cachet'}</span>
+                  <span>{isUploadingStamp ? 'Upload en cours...' : formData.stampUrl ? 'Changer le Cachet' : 'Uploader le Cachet'}</span>
                 </label>
+                {formData.stampUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, stampUrl: '' }))}
+                    style={{ marginLeft: '0.5rem', fontSize: '0.75rem', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+                  >
+                    Retirer
+                  </button>
+                )}
                 <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '0.4rem' }}>
-                  Image avec fond transparent recommandée
+                  PNG à fond transparent recommandé. Imprimé sur chaque reçu après « Enregistrer ».
                 </div>
               </div>
             </div>

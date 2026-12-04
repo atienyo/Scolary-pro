@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { 
   Printer, 
   X, 
@@ -7,16 +7,23 @@ import {
   ShieldCheck, 
   School,
   Wallet,
-  Coins
+  Coins,
+  BarChart3
 } from 'lucide-react';
 import { PaymentTransaction, SchoolConfig } from '../types';
 import { formatCurrency, formatDate, getMethodDetails } from '../utils/formatters';
+
+// Clé de jour en heure locale (un paiement de 23h30 reste sur sa journée, contrairement à toISOString)
+function toLocalDayKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 interface DailyRegisterModalProps {
   payments: PaymentTransaction[];
   schoolConfig: SchoolConfig;
   cashierName: string;
   onClose: () => void;
+  onOpenCashReport?: () => void;
 }
 
 export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
@@ -24,11 +31,22 @@ export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
   schoolConfig,
   cashierName,
   onClose,
+  onOpenCashReport,
 }) => {
-  // Today's payments (we consider all current session payments)
+  // Journée arrêtée (AAAA-MM-JJ, heure locale du guichet) : aujourd'hui par défaut
+  const [selectedDay, setSelectedDay] = useState<string>(() => toLocalDayKey(new Date()));
+  const selectedDate = useMemo(() => {
+    const [y, m, d] = selectedDay.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }, [selectedDay]);
+  const isToday = selectedDay === toLocalDayKey(new Date());
+
+  // Uniquement les encaissements de la journée choisie, du plus récent au plus ancien
   const todayTransactions = useMemo(() => {
-    return [...payments].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [payments]);
+    return payments
+      .filter((p) => toLocalDayKey(new Date(p.timestamp)) === selectedDay)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [payments, selectedDay]);
 
   // Totals by method
   const totalsByMethod = useMemo(() => {
@@ -81,7 +99,26 @@ export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              value={selectedDay}
+              max={toLocalDayKey(new Date())}
+              onChange={(e) => e.target.value && setSelectedDay(e.target.value)}
+              className="form-input"
+              style={{ width: 'auto', fontSize: '0.8rem', padding: '0.35rem 0.5rem' }}
+              title="Journée à arrêter"
+            />
+            {onOpenCashReport && (
+              <button
+                onClick={onOpenCashReport}
+                className="btn btn-secondary"
+                style={{ padding: '0.45rem 0.85rem', fontSize: '0.8rem' }}
+              >
+                <BarChart3 size={15} />
+                <span>Mensuel / Annuel</span>
+              </button>
+            )}
             <button
               onClick={() => window.print()}
               className="btn btn-primary"
@@ -141,10 +178,10 @@ export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
                 borderRadius: '4px',
                 display: 'inline-block'
               }}>
-                BORDEREAU N° BDC-{new Date().getFullYear()}-{todayTransactions.length}
+                BORDEREAU N° BDC-{selectedDay.replace(/-/g, '')}-{todayTransactions.length}
               </div>
               <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.3rem' }}>
-                Date d'arrêté : <strong>{new Date().toLocaleDateString('fr-FR')}</strong>
+                Date d'arrêté : <strong>{selectedDate.toLocaleDateString('fr-FR')}</strong>
               </div>
             </div>
           </div>
@@ -203,7 +240,7 @@ export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
           }}>
             <div>
               <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#94a3b8', fontWeight: 700 }}>
-                RECETTE GLOBALE DU JOUR
+                {isToday ? 'RECETTE GLOBALE DU JOUR' : `RECETTE DU ${selectedDate.toLocaleDateString('fr-FR')}`}
               </div>
               <div style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
                 Total de {todayTransactions.length} transaction(s) sous quittance
@@ -277,7 +314,7 @@ export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
                 L'Agent de Caisse (Décharge)
               </div>
               <div style={{ fontSize: '0.8rem', fontWeight: 700 }}>{cashierName}</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Heure de clôture : {new Date().toLocaleTimeString('fr-FR')}</div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{isToday ? `Heure de clôture : ${new Date().toLocaleTimeString('fr-FR')}` : `Arrêté édité le ${new Date().toLocaleString('fr-FR')}`}</div>
             </div>
 
             <div style={{ textAlign: 'right' }}>

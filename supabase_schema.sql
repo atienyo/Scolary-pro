@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS school_config (
   "bursarName" TEXT,
   "stampText" TEXT,
   "logoUrl" TEXT,
+  "stampUrl" TEXT,
+  "optionalFeeAmounts" JSONB,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

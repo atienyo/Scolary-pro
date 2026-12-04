@@ -33,6 +33,14 @@ export interface SchoolConfig {
   bursarName: string;
   stampText: string;
   logoUrl?: string;
+  stampUrl?: string; // Image du cachet officiel imprimée sur les reçus
+  optionalFeeAmounts?: OptionalFeeAmounts; // Tarifs annuels des frais optionnels (défaut : DEFAULT_OPTIONAL_FEES)
+}
+
+export interface OptionalFeeAmounts {
+  uniform: number;
+  canteen: number;
+  transport: number;
 }
 
 export interface InstallmentDef {

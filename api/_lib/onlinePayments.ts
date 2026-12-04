@@ -7,6 +7,7 @@ export interface OnlinePaymentRow {
   id: string;
   provider: string;
   status: OnlinePaymentStatus;
+  school_id: string | null;
   studentId: string;
   studentName: string;
   studentMatricule: string;
@@ -51,6 +52,7 @@ function buildPaymentRecord(row: OnlinePaymentRow) {
   return {
     id: `pay-mnr-${row.id}`,
     receiptNumber: `REC-MNR-${shortRef}`,
+    school_id: row.school_id,
     studentId: row.studentId,
     studentName: row.studentName,
     studentMatricule: row.studentMatricule,
@@ -105,6 +107,12 @@ export async function settleOnlinePayment(
   if (outcome.currency && outcome.currency.toUpperCase() !== row.currency.toUpperCase()) {
     console.error('[moneroo] devise incohérente', { id: row.id, attendu: row.currency, recu: outcome.currency });
     return markFailed(db, row, `Devise incohérente : attendu ${row.currency}, confirmé ${outcome.currency}.`);
+  }
+
+  // Sans école, la quittance ne peut pas être rangée : on laisse « pending » pour traitement manuel
+  if (!row.school_id) {
+    console.error('[moneroo] paiement sans école', { id: row.id });
+    return row;
   }
 
   // 1. Quittance d'abord (ON CONFLICT DO NOTHING) : si l'étape 2 échoue, un nouvel appel la rejouera sans doublon

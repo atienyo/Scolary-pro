@@ -4,6 +4,26 @@ import QRCode from 'qrcode';
 import { PaymentTransaction, SchoolConfig } from '../types';
 import { formatCurrency, formatPaymentMethod } from '../utils/formatters';
 
+// Charge une image (URL Supabase ou data URL) pour l'insérer dans le PDF. Null si elle est illisible.
+async function loadImageAsDataUrl(src: string): Promise<string | null> {
+  if (src.startsWith('data:image/png') || src.startsWith('data:image/jpeg')) return src;
+  try {
+    const response = await fetch(src);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!/^image\/(png|jpeg)$/.test(blob.type)) return null; // jsPDF n'accepte ici que PNG et JPEG
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch (err) {
+    console.warn('Cachet illisible, encadré texte utilisé à la place :', err);
+    return null;
+  }
+}
+
 export const pdfService = {
   async generateReceiptPDF(
     payment: PaymentTransaction,
@@ -206,14 +226,29 @@ export const pdfService = {
     doc.text('(Signature & Cachet Officiel)', margin + 10, signStartY + 5);
     doc.text('(Pour acquit et acceptation)', pageWidth - margin - 50, signStartY + 5);
 
-    // Cachet text box
-    doc.setDrawColor(59, 91, 219);
-    doc.setLineWidth(0.5);
-    doc.roundedRect(margin + 5, signStartY + 9, 65, 18, 2, 2, 'D');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
-    doc.setTextColor(59, 91, 219);
-    doc.text(schoolConfig.stampText || 'VU ET APPROUVÉ - SERVICE COMPTABILITÉ', margin + 37.5, signStartY + 19, { align: 'center' });
+    // Cachet : image téléversée par l'école, sinon encadré texte
+    const stampImage = schoolConfig.stampUrl ? await loadImageAsDataUrl(schoolConfig.stampUrl) : null;
+    if (stampImage) {
+      const props = doc.getImageProperties(stampImage);
+      const maxW = 45;
+      const maxH = 24;
+      const ratio = Math.min(maxW / props.width, maxH / props.height);
+      const w = props.width * ratio;
+      const h = props.height * ratio;
+      doc.addImage(stampImage, props.fileType, margin + 37.5 - w / 2, signStartY + 8, w, h);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.5);
+      doc.setTextColor(59, 91, 219);
+      doc.text(schoolConfig.stampText || '', margin + 37.5, signStartY + 8 + h + 3, { align: 'center' });
+    } else {
+      doc.setDrawColor(59, 91, 219);
+      doc.setLineWidth(0.5);
+      doc.roundedRect(margin + 5, signStartY + 9, 65, 18, 2, 2, 'D');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(59, 91, 219);
+      doc.text(schoolConfig.stampText || 'VU ET APPROUVÉ - SERVICE COMPTABILITÉ', margin + 37.5, signStartY + 19, { align: 'center' });
+    }
 
     // --- 8. PIED DE PAGE ---
     doc.setFontSize(7);

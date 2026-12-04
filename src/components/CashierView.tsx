@@ -54,7 +54,8 @@ interface CashierViewProps {
   schoolConfig: SchoolConfig;
   activeCashierName: string;
   initialStudentId?: string | null;
-  onPaymentSuccess: (payment: PaymentTransaction) => void;
+  // Renvoie le paiement enregistré (numéro de reçu définitif) ou null si l'enregistrement a échoué
+  onPaymentSuccess: (payment: PaymentTransaction) => Promise<PaymentTransaction | null>;
   // Paiement déjà enregistré en base par le serveur (Moneroo) : mise à jour de l'état uniquement
   onRemotePaymentReceived: (payment: PaymentTransaction) => void;
   onViewReceipt: (payment: PaymentTransaction, remaining: number, total: number) => void;
@@ -113,6 +114,8 @@ export const CashierView: React.FC<CashierViewProps> = ({
   const [studentFilter, setStudentFilter] = useState<'ALL' | 'UNPAID' | 'CRITICAL_OVERDUE' | 'MODERATE_OVERDUE' | 'DUE_SOON' | 'SETTLED'>('ALL');
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('WAVE');
+  // Empêche un double encaissement par double clic pendant l'enregistrement
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [transactionRef, setTransactionRef] = useState<string>('');
   const [targetInstallment, setTargetInstallment] = useState<string>('Tranche courante');
   const [cashGiven, setCashGiven] = useState<number>(0);
@@ -131,10 +134,10 @@ export const CashierView: React.FC<CashierViewProps> = ({
   const studentsFinancialsMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof calculateStudentFinancials>>();
     students.forEach((s) => {
-      map.set(s.id, calculateStudentFinancials(s, feePlans, payments));
+      map.set(s.id, calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts));
     });
     return map;
-  }, [students, feePlans, payments]);
+  }, [students, feePlans, payments, schoolConfig.optionalFeeAmounts]);
 
   // Alert summary counts
   const alertCounts = useMemo(() => {
@@ -238,8 +241,8 @@ export const CashierView: React.FC<CashierViewProps> = ({
 
   const financialSummary = useMemo(() => {
     if (!selectedStudent) return null;
-    return calculateStudentFinancials(selectedStudent, feePlans, payments);
-  }, [selectedStudent, feePlans, payments]);
+    return calculateStudentFinancials(selectedStudent, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+  }, [selectedStudent, feePlans, payments, schoolConfig.optionalFeeAmounts]);
 
   // Handle setting suggested payment amount
   const handleQuickAmount = (amount: number, target: string) => {
@@ -303,9 +306,9 @@ export const CashierView: React.FC<CashierViewProps> = ({
   }, [cashChange]);
 
   // Handle submit payment
-  const handleProcessPayment = (e: React.FormEvent) => {
+  const handleProcessPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStudent || paymentAmount <= 0) return;
+    if (!selectedStudent || paymentAmount <= 0 || isSubmitting) return;
 
     // Paiement en ligne : la quittance sera émise par le serveur après confirmation Moneroo
     if (paymentMethod === 'MONEROO') {
@@ -314,13 +317,12 @@ export const CashierView: React.FC<CashierViewProps> = ({
       return;
     }
 
-    // Generate unique official receipt number
-    const randomSeq = Math.floor(1000 + Math.random() * 9000);
-    const receiptNum = `REC-24-${randomSeq}`;
+    // Numéro provisoire (mode local). En ligne, la base attribue le numéro définitif : REC-2026-000001…
+    const localReceiptNum = `REC-${new Date().getFullYear()}-L${Date.now().toString(36).toUpperCase()}`;
 
-    const newPayment: PaymentTransaction = {
-      id: `pay-${Date.now()}`,
-      receiptNumber: receiptNum,
+    const draftPayment: PaymentTransaction = {
+      id: `pay-${crypto.randomUUID()}`,
+      receiptNumber: localReceiptNum,
       studentId: selectedStudent.id,
       studentName: `${selectedStudent.lastName} ${selectedStudent.firstName}`,
       studentMatricule: selectedStudent.matricule,
@@ -336,6 +338,16 @@ export const CashierView: React.FC<CashierViewProps> = ({
       notes: notes || undefined,
     };
 
+    setIsSubmitting(true);
+    let newPayment: PaymentTransaction | null = null;
+    try {
+      newPayment = await onPaymentSuccess(draftPayment);
+    } finally {
+      setIsSubmitting(false);
+    }
+    // Échec d'enregistrement : le message d'erreur est affiché, le formulaire reste rempli pour réessayer
+    if (!newPayment) return;
+
     // Play POS audio chime
     playCashierChime();
 
@@ -346,8 +358,6 @@ export const CashierView: React.FC<CashierViewProps> = ({
       origin: { y: 0.7 },
       colors: ['#3b5bdb', '#10b981', '#0ea5e9', '#f59e0b']
     });
-
-    onPaymentSuccess(newPayment);
 
     // Automatically trigger official receipt modal
     const remaining = Math.max(0, (financialSummary?.remainingBalance || 0) - paymentAmount);
@@ -360,7 +370,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
     setCashGiven(0);
   };
 
-  const isSubmitDisabled = paymentAmount <= 0 || (paymentMethod === 'MONEROO' && !monerooService.isAvailable());
+  const isSubmitDisabled = isSubmitting || paymentAmount <= 0 || (paymentMethod === 'MONEROO' && !monerooService.isAvailable());
 
   // Recent payments recorded in current session
   const filteredRecentPayments = useMemo(() => {
@@ -1719,7 +1729,9 @@ export const CashierView: React.FC<CashierViewProps> = ({
               >
                 {paymentMethod === 'MONEROO' ? <Globe size={22} /> : <CheckCircle2 size={22} />}
                 <span>
-                  {paymentMethod === 'MONEROO'
+                  {isSubmitting
+                    ? 'Enregistrement en cours…'
+                    : paymentMethod === 'MONEROO'
                     ? 'Générer le Lien de Paiement Moneroo'
                     : 'Valider le Paiement & Émettre la Quittance'}
                 </span>

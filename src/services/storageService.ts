@@ -1,7 +1,14 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
+// Dossier de l'école connectée : les fichiers de chaque école sont rangés séparément
+let schoolFolder = 'sans-ecole';
+
 export const storageService = {
   isConfigured: () => isSupabaseConfigured,
+
+  setSchool(schoolId: string | null) {
+    schoolFolder = schoolId ? schoolId.replace(/[^a-zA-Z0-9_-]/g, '_') : 'sans-ecole';
+  },
 
   // Upload du logo de l'école
   async uploadSchoolLogo(file: File): Promise<{ url: string | null; error?: string }> {
@@ -12,7 +19,7 @@ export const storageService = {
     try {
       const fileExt = file.name.split('.').pop() || 'png';
       const fileName = `logo_${Date.now()}.${fileExt}`;
-      const filePath = `logos/${fileName}`;
+      const filePath = `${schoolFolder}/logos/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('school-assets')
@@ -45,7 +52,7 @@ export const storageService = {
     try {
       const fileExt = file.name.split('.').pop() || 'png';
       const fileName = `stamp_${Date.now()}.${fileExt}`;
-      const filePath = `stamps/${fileName}`;
+      const filePath = `${schoolFolder}/stamps/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('school-assets')
@@ -78,7 +85,7 @@ export const storageService = {
       const fileExt = file.name.split('.').pop() || 'jpg';
       const cleanStudentId = studentId.replace(/[^a-zA-Z0-9_-]/g, '_');
       const fileName = `${cleanStudentId}_${Date.now()}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
+      const filePath = `${schoolFolder}/avatars/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('student-avatars')

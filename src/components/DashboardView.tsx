@@ -61,7 +61,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     let dueSoonCount = 0;
 
     students.forEach((student) => {
-      const summary = calculateStudentFinancials(student, feePlans, payments);
+      const summary = calculateStudentFinancials(student, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
       totalExpected += summary.totalDue;
       totalCollected += summary.totalPaid;
 
@@ -115,7 +115,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       totalStudents: students.length,
       methodTotals,
     };
-  }, [students, feePlans, payments]);
+  }, [students, feePlans, payments, schoolConfig.optionalFeeAmounts]);
 
   // Recent payments
   const recentPayments = useMemo(() => {

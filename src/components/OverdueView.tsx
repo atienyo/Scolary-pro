@@ -36,6 +36,7 @@ import {
   getEffectiveReferenceDate
 } from '../utils/formatters';
 import { exportUtils } from '../utils/exportUtils';
+import { notificationService, toWhatsAppPhone } from '../services/notificationService';
 
 interface OverdueViewProps {
   students: Student[];
@@ -65,7 +66,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
     return `${y}-${m}-${d}`;
   });
   const [activeTab, setActiveTab] = useState<'LIST' | 'BATCH_REMINDERS'>('LIST');
-  const [isSimulatingSend, setIsSimulatingSend] = useState<boolean>(false);
+  const [sentReminderIds, setSentReminderIds] = useState<Set<string>>(() => new Set());
   const [sendSuccessMessage, setSendSuccessMessage] = useState<string | null>(null);
 
   // Sync initialFilter when navigating from sidebar
@@ -94,7 +95,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
   // Calculate full financials for all students using asOfDate
   const allStudentsFinancials = useMemo(() => {
     return students.map((student) => {
-      const fin = calculateStudentFinancials(student, feePlans, payments, asOfDate);
+      const fin = calculateStudentFinancials(student, feePlans, payments, asOfDate, schoolConfig.optionalFeeAmounts);
       const overdueInstallments = fin.installmentsStatus.filter((i) => i.isOverdue);
       const unpaidInstallments = fin.installmentsStatus.filter((i) => !i.isSettled);
       const dueSoonInstallments = fin.installmentsStatus.filter((i) => i.isDueSoon && !i.isOverdue);
@@ -120,7 +121,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
         isUnpaid,
       };
     });
-  }, [students, feePlans, payments, asOfDate]);
+  }, [students, feePlans, payments, asOfDate, schoolConfig.optionalFeeAmounts]);
 
   // Summary counts for filter badges
   const summaryCounts = useMemo(() => {
@@ -234,15 +235,66 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
     return Array.from(map.entries());
   }, [feePlans]);
 
-  // Send batch reminders simulation
-  const handleTriggerBatchSend = () => {
-    setIsSimulatingSend(true);
-    setTimeout(() => {
-      setIsSimulatingSend(false);
-      setSendSuccessMessage(
-        `✅ Campagne envoyée avec succès : ${filteredList.length} SMS et notifications WhatsApp ont été distribués aux tuteurs légaux !`
-      );
-    }, 1800);
+  // --- Relances groupées ---
+  // Les navigateurs bloquent l'ouverture de dizaines de fenêtres d'un coup : chaque envoi part
+  // d'un clic (« Envoyer au suivant » ou bouton de la ligne) et la file mémorise qui a été relancé.
+  const batchRecipients = useMemo(
+    () => filteredList.filter((item) => toWhatsAppPhone(item.student.guardianPhone).length >= 8),
+    [filteredList]
+  );
+  const recipientsWithoutPhone = filteredList.length - batchRecipients.length;
+  const sentCount = batchRecipients.filter((item) => sentReminderIds.has(item.student.id)).length;
+  const nextRecipient = batchRecipients.find((item) => !sentReminderIds.has(item.student.id));
+
+  const buildReminderMessage = (item: typeof filteredList[0]) => {
+    const amount = item.totalOverdueAmount > 0 ? item.totalOverdueAmount : item.totalRemainingAmount;
+    const values: Record<string, string> = {
+      '{ELEVE}': `${item.student.lastName} ${item.student.firstName}`,
+      '{CLASSE}': item.student.className,
+      '{MONTANT}': formatCurrency(amount, schoolConfig.currency),
+      '{RESTE}': formatCurrency(item.totalRemainingAmount, schoolConfig.currency),
+      '{PARENT}': item.student.guardianName || 'Parent',
+      '{RETARD}': String(item.maxDaysOverdue),
+    };
+    return Object.entries(values).reduce((msg, [key, value]) => msg.split(key).join(value), smsTemplate);
+  };
+
+  const markReminderSent = (studentId: string) => {
+    const next = new Set(sentReminderIds);
+    next.add(studentId);
+    setSentReminderIds(next);
+    if (batchRecipients.length > 0 && batchRecipients.every((item) => next.has(item.student.id))) {
+      setSendSuccessMessage(`✅ Relance terminée : ${batchRecipients.length} parent(s) contacté(s).`);
+    }
+  };
+
+  const sendReminder = (item: typeof filteredList[0], channel: 'WHATSAPP' | 'SMS') => {
+    const message = buildReminderMessage(item);
+    if (channel === 'WHATSAPP') {
+      notificationService.openWhatsAppMessage(item.student.guardianPhone, message);
+    } else {
+      notificationService.sendSMS(item.student.guardianPhone, message);
+    }
+    markReminderSent(item.student.id);
+  };
+
+  const handleSendNext = () => {
+    if (nextRecipient) sendReminder(nextRecipient, 'WHATSAPP');
+  };
+
+  const handleResetBatch = () => {
+    setSentReminderIds(new Set());
+    setSendSuccessMessage(null);
+  };
+
+  const handleCopyPhones = async () => {
+    const phones = batchRecipients.map((item) => item.student.guardianPhone).join('\n');
+    try {
+      await navigator.clipboard.writeText(phones);
+      setSendSuccessMessage(`📋 ${batchRecipients.length} numéro(s) copié(s) : collez-les dans votre outil d'envoi SMS.`);
+    } catch {
+      setSendSuccessMessage('Copie impossible : votre navigateur bloque le presse-papiers.');
+    }
   };
 
   // Generate tailored WhatsApp message per student
@@ -488,7 +540,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
           <div style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '1rem', marginBottom: '1.5rem' }}>
             <h3 style={{ fontSize: '1.2rem', fontWeight: 800 }}>Centre de Diffusion des Relances SMS & WhatsApp</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-              Personnalisez le message de rappel et diffusez-le en un clic aux {filteredList.length} parents débiteurs filtrés.
+              Personnalisez le message, puis relancez les {batchRecipients.length} parent(s) du filtre actuel un par un : chaque clic ouvre WhatsApp avec le message prêt, il ne reste qu'à appuyer sur Envoyer.
             </p>
           </div>
 
@@ -504,21 +556,56 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
                   style={{ width: '100%', fontFamily: 'inherit', resize: 'vertical' }}
                 />
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-                  Variables dynamiques disponibles : <code>{'{ELEVE}'}</code>, <code>{'{CLASSE}'}</code>, <code>{'{MONTANT}'}</code>
+                  Variables : <code>{'{ELEVE}'}</code>, <code>{'{CLASSE}'}</code>, <code>{'{PARENT}'}</code>, <code>{'{MONTANT}'}</code> (retard échu, sinon reste dû), <code>{'{RESTE}'}</code> (reste de l'année), <code>{'{RETARD}'}</code> (jours de retard)
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
+              {/* Progression de la campagne */}
+              <div style={{ marginTop: '1.25rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+                  <span>Progression</span>
+                  <span>{sentCount} / {batchRecipients.length} parent(s) relancé(s)</span>
+                </div>
+                <div style={{ height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div style={{
+                    height: '100%',
+                    width: `${batchRecipients.length ? (sentCount / batchRecipients.length) * 100 : 0}%`,
+                    background: '#25D366',
+                    transition: 'width 0.3s ease'
+                  }} />
+                </div>
+                {recipientsWithoutPhone > 0 && (
+                  <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.4rem' }}>
+                    ⚠️ {recipientsWithoutPhone} élève(s) du filtre n'ont pas de numéro de parent valide et sont exclus.
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.25rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  disabled={isSimulatingSend || filteredList.length === 0}
-                  onClick={handleTriggerBatchSend}
+                  disabled={!nextRecipient}
+                  onClick={handleSendNext}
                   className="btn btn-primary"
-                  style={{ padding: '0.8rem 1.4rem', fontWeight: 800, fontSize: '0.95rem' }}
+                  style={{ padding: '0.8rem 1.4rem', fontWeight: 800, fontSize: '0.95rem', background: '#25D366', borderColor: '#25D366' }}
                 >
                   <Send size={18} />
-                  <span>{isSimulatingSend ? 'Envoi en cours...' : `Diffuser la relance (${filteredList.length} destinataires)`}</span>
+                  <span>
+                    {nextRecipient
+                      ? `Envoyer au suivant : ${nextRecipient.student.guardianName || nextRecipient.student.lastName}`
+                      : batchRecipients.length === 0 ? 'Aucun parent à relancer' : 'Tous les parents ont été relancés'}
+                  </span>
                 </button>
+                <button type="button" onClick={handleCopyPhones} disabled={batchRecipients.length === 0} className="btn btn-secondary" style={{ fontSize: '0.8rem' }}>
+                  <PhoneCall size={15} />
+                  <span>Copier les numéros</span>
+                </button>
+                {sentCount > 0 && (
+                  <button type="button" onClick={handleResetBatch} className="btn btn-secondary" style={{ fontSize: '0.8rem' }}>
+                    <X size={15} />
+                    <span>Recommencer</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -547,20 +634,74 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
                   boxShadow: '0 2px 5px rgba(0,0,0,0.03)',
                   color: '#0f172a'
                 }}>
-                  {smsTemplate
-                    .replace('{ELEVE}', filteredList[0]?.student ? `${filteredList[0].student.lastName} ${filteredList[0].student.firstName}` : 'ÉLÈVE EXEMPLE')
-                    .replace('{CLASSE}', filteredList[0]?.student.className || 'Classe')
-                    .replace('{MONTANT}', formatCurrency(filteredList[0]?.totalOverdueAmount || filteredList[0]?.totalRemainingAmount || 50000, schoolConfig.currency))
-                  }
+                  {(nextRecipient || batchRecipients[0])
+                    ? buildReminderMessage(nextRecipient || batchRecipients[0])
+                    : smsTemplate}
                 </div>
               </div>
 
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 <CheckCircle2 size={14} color="#10b981" />
-                <span>Routage opérateur garanti (Orange, MTN, Moov, Wave)</span>
+                <span>Aperçu personnalisé pour le prochain parent de la file</span>
               </div>
             </div>
           </div>
+
+          {/* File d'envoi détaillée */}
+          {batchRecipients.length > 0 && (
+            <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+              <div style={{ fontWeight: 800, fontSize: '0.9rem', marginBottom: '0.6rem' }}>File d'envoi</div>
+              <div style={{ maxHeight: '320px', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+                {batchRecipients.map((item) => {
+                  const sent = sentReminderIds.has(item.student.id);
+                  return (
+                    <div
+                      key={item.student.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.75rem',
+                        padding: '0.55rem 0.85rem',
+                        borderBottom: '1px solid #f1f5f9',
+                        background: sent ? '#f0fdf4' : '#ffffff'
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.825rem', color: '#0f172a' }}>
+                          {sent && '✓ '}{item.student.lastName} {item.student.firstName}
+                          <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}> • {item.student.className}</span>
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          {item.student.guardianName} • {item.student.guardianPhone} • {formatCurrency(item.totalOverdueAmount > 0 ? item.totalOverdueAmount : item.totalRemainingAmount, schoolConfig.currency)}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => sendReminder(item, 'WHATSAPP')}
+                          className="btn btn-secondary"
+                          style={{ padding: '0.3rem 0.6rem', fontSize: '0.72rem', background: sent ? '#ffffff' : '#25D366', color: sent ? '#15803d' : '#ffffff', borderColor: '#25D366', fontWeight: 700 }}
+                        >
+                          <Share2 size={12} />
+                          <span>{sent ? 'Renvoyer' : 'WhatsApp'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sendReminder(item, 'SMS')}
+                          className="btn btn-secondary"
+                          style={{ padding: '0.3rem 0.6rem', fontSize: '0.72rem', fontWeight: 700 }}
+                        >
+                          <MessageSquare size={12} />
+                          <span>SMS</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -980,7 +1121,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.4rem' }}>
                           <a
-                            href={`https://wa.me/${item.student.guardianPhone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(getWhatsAppMessage(item))}`}
+                            href={`https://wa.me/${toWhatsAppPhone(item.student.guardianPhone)}?text=${encodeURIComponent(getWhatsAppMessage(item))}`}
                             target="_blank"
                             rel="noreferrer"
                             className="btn btn-secondary"

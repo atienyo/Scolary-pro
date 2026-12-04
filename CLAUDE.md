@@ -19,7 +19,7 @@ npx vercel dev    # Vite + the /api serverless functions (needed to exercise Mon
 
 There is no test framework and there are no tests.
 
-Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling.
+Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_cachet_frais.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling.
 
 ## Architecture
 
@@ -29,21 +29,22 @@ There is no router and no state library. `App.tsx` owns the four domain collecti
 ### Dual-mode persistence: Supabase optional, localStorage always
 `src/lib/supabase.ts` exports `supabase = null` when the env vars are missing or still hold placeholders. Every service checks for this and falls back to local behavior. When editing a service, keep both paths working.
 - **Data:** state starts from localStorage (`scolarpay_school_config`, `scolarpay_fee_plans`, `scolarpay_students`, `scolarpay_payments`). If Supabase is configured, it is refreshed from Supabase on mount. `useEffect`s write every change back to localStorage.
-- **Writes are optimistic, fire-and-forget:** React state updates first, then `supabaseService.*` is called without `await`. Errors are only `console.error`'d, so a failed DB write never reaches the UI.
+- **Multi-school (tenant) scoping:** after login, `App.tsx` calls `supabaseService.ensureMySchool()` (RPC `ensure_my_school`), which returns the user's school and creates it on first login. `schoolId` is `null` in demo/local mode, and nothing is sent to Supabase then. Every `supabaseService` method takes `schoolId`, filters on `school_id` and writes `school_id` explicitly. Remote data is loaded once `schoolId` is known, and logout clears the localStorage cache.
+- **Writes:** students, fee plans and settings update React state first, then write without blocking. A failed write returns `{ ok: false, error }` and `App.tsx` shows it in a red banner (`errorNotice`). Cashier payments are **not** optimistic: `handlePaymentSuccess` gets the receipt number, inserts, and returns the saved payment or `null`. `CashierView` only shows the receipt when the save succeeded.
 - **Auth (`authService`):** in local mode, any email/password signs in. The "demo" button on the landing page creates an in-memory user. With Supabase, `full_name` and `role` come from `user_metadata`, and `role` defaults to `DIRECTOR`.
 - **Storage (`storageService`):** uploads go to the buckets `school-assets` (`logos/`, `stamps/`) and `student-avatars` (`avatars/`). If an upload fails, it silently falls back to a base64 data URL.
-- **Realtime (`realtimeService`):** one channel listens to `postgres_changes` on all four tables. `App.tsx` handles payment inserts, student inserts, fee plan changes and school config changes, and deduplicates by `id`, `receiptNumber` or `matricule`. The handlers for student update and delete exist but `App.tsx` does not use them.
+- **Realtime (`realtimeService`):** one channel per school (`filter: school_id=eq.<id>`) listens to `postgres_changes` on all four tables. `App.tsx` handles payment inserts, student inserts, fee plan changes and school config changes, and deduplicates by `id`, `receiptNumber` or `matricule`. The handlers for student update and delete exist but `App.tsx` does not use them.
 
 ### Data model ↔ database mapping
 The TypeScript interfaces in `src/types/index.ts` map **1:1 to Postgres columns with quoted camelCase names** (`"firstName"`, `"classId"`, …). Objects are upserted as-is and nothing converts field names. Adding a field to a type therefore needs a matching quoted-camelCase column in `supabase_schema.sql`. `installments` and `optionalFees` are JSONB. `payments.timestamp` is an ISO string stored as TEXT. Upsert conflict keys: `id` for most tables, `classId` for `fee_plans`.
 
-The RLS policies in `supabase_schema.sql` are fully public: the anon key can read and write every table, and data is not scoped to a tenant or school.
+`supabase_multi_ecoles.sql` replaces the public RLS policies of `supabase_schema.sql`. Tables `schools` and `school_members` link users to schools, and every data table has a `school_id` (default `current_school_id()`). Policies allow access only when `is_school_member(school_id)`. The anon key can read nothing. `payments` allows SELECT and INSERT only, so a receipt cannot be edited or deleted from the app. Uniqueness is per school: `fee_plans` PK is `(school_id, "classId")` (upsert conflict key `school_id,classId`), and `(school_id, matricule)` and `(school_id, "receiptNumber")` are unique. `school_config.id` equals the school id.
 
 ### Financial engine: `calculateStudentFinancials` in `src/utils/formatters.ts`
 This function holds the core business logic. The dashboard, overdue view, sidebar badges, cashier, receipts and CSV exports all use it, so a change here affects every screen. Its main rules:
 - **Plan matching fallback chain:** exact `classId`, then normalized class name (`normalizeClassName` handles "5ème", "5e", "Cinquième" and similar), then a fuzzy prefix/substring match, then the same `level`, then the first plan, then a hardcoded default plan.
 - **Discount:** `discountPercentage` applies to the tuition and to each installment.
-- **Optional fees:** uniform 25 000, canteen 90 000 and transport 75 000 are hardcoded. They are added to `totalDue` but not to any installment.
+- **Optional fees:** amounts come from `schoolConfig.optionalFeeAmounts` (set in Settings), falling back to `DEFAULT_OPTIONAL_FEES` (uniform 25 000, canteen 90 000, transport 75 000) via `resolveOptionalFees`. Every caller passes `schoolConfig.optionalFeeAmounts` as the 5th argument. They are added to `totalDue` but not to any installment.
 - **Payment allocation:** payments are spread FIFO across installments in plan order. `installmentTarget` on a payment is only a label and does not affect allocation.
 - **Status thresholds:** an installment is overdue from its due date onward. More than 7 days overdue is `CRITICAL`, 1 to 7 days is `LATE`. "Due soon" means 0 to 3 days before the due date.
 - **Reference date:** `getEffectiveReferenceDate` moves "today" into the fee-plan year when the system clock is earlier than every installment due date.
@@ -66,7 +67,7 @@ Vercel functions written with the Web signature (`export async function POST(req
 - **Limits:** XOF only (the server refuses other currencies), one Moneroo account per deployment, no BYOK. `online_payments` and `processed_events` have RLS enabled with no policy, so only the service role can read them.
 
 ### Client-generated identifiers
-IDs are built in the browser: `pay-${Date.now()}`, `MAT-…`, and `inst-…`. Receipt numbers are `REC-24-` followed by 4 random digits (`CashierView.tsx`), but `payments."receiptNumber"` is `UNIQUE` in the database. A collision makes the Supabase insert fail, and because writes are fire-and-forget, nothing tells the user.
+IDs are built in the browser: `pay-<uuid>`, `std-<uuid>`, `MAT-…`, and `inst-…`. Receipt numbers come from the RPC `next_receipt_number` (counter per school and year, table `receipt_counters`): `REC-2026-000001`. In local mode, `CashierView` uses a provisional `REC-<year>-L<base36 time>`. Moneroo receipts stay `REC-MNR-…`, and the server copies `school_id` from `online_payments`.
 
 ### Styling
 `src/index.css` defines the design tokens (CSS variables) and the app layout classes. `src/components/LandingPage.css` covers the public landing page. Most component styling is written as inline `style={{…}}` objects. Icons come from `lucide-react`.
@@ -76,4 +77,4 @@ IDs are built in the browser: `pay-${Date.now()}`, `MAT-…`, and `inst-…`. Re
 - `scratch/` (gitignored): one-off Node `.cjs` scripts that **wipe all Supabase data** and reset `school_config`. They are destructive, so don't run them without being asked.
 - `.agents/mcp_config.json` (gitignored): Supabase MCP server config.
 - `izisaas mobile money skills/`: reference docs and example adapters for Stripe, Moneroo, Bictorys and PayTech. It is not part of the build. Moneroo is implemented in `api/`. For another provider, reuse the pattern in `api/_lib/onlinePayments.ts`.
-- Known schema drift: the scratch scripts add a `stampUrl` column that is missing from `supabase_schema.sql` and from `SchoolConfig`, and the stamp upload in `SchoolSettingsView` never saves the returned URL.
+- `supabase_cachet_frais.sql` adds the `school_config` columns `"stampUrl"` (stamp image printed on receipts) and `"optionalFeeAmounts"` (JSONB). Run it after `supabase_multi_ecoles.sql`. Until it is run, `saveSchoolConfig` saves the other fields and reports that these two were not saved.

@@ -1,4 +1,24 @@
-import { Currency, PaymentMethod, PaymentStatus, Student, ClassFeePlan, PaymentTransaction, StudentFinancialSummary } from '../types';
+import { Currency, PaymentMethod, PaymentStatus, Student, ClassFeePlan, PaymentTransaction, StudentFinancialSummary, OptionalFeeAmounts } from '../types';
+
+// Tarifs annuels des frais optionnels quand l'école n'a rien configuré
+export const DEFAULT_OPTIONAL_FEES: OptionalFeeAmounts = {
+  uniform: 25000,
+  canteen: 90000,
+  transport: 75000,
+};
+
+// Tarifs de l'école, complétés par les valeurs par défaut (une valeur invalide reprend le défaut)
+export function resolveOptionalFees(amounts?: Partial<OptionalFeeAmounts> | null): OptionalFeeAmounts {
+  const pick = (value: unknown, fallback: number) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+  return {
+    uniform: pick(amounts?.uniform, DEFAULT_OPTIONAL_FEES.uniform),
+    canteen: pick(amounts?.canteen, DEFAULT_OPTIONAL_FEES.canteen),
+    transport: pick(amounts?.transport, DEFAULT_OPTIONAL_FEES.transport),
+  };
+}
 
 export function formatCurrency(amount: number, currency: Currency = 'XOF'): string {
   const rounded = Math.round(amount);
@@ -226,7 +246,8 @@ export function calculateStudentFinancials(
   student: Student,
   feePlans: ClassFeePlan[],
   payments: PaymentTransaction[],
-  currentDateStr?: string
+  currentDateStr?: string,
+  optionalFeeAmounts?: OptionalFeeAmounts
 ): StudentFinancialSummary {
   const defaultTotal = student.level === 'LYCEE' ? 450000 : 350000;
   const sNorm = normalizeClassName(student.className);
@@ -264,10 +285,11 @@ export function calculateStudentFinancials(
   // Calculate total base due
   let totalDue = (Number(plan.totalTuition) || defaultTotal) * (1 - discountRate);
 
-  // Optional fees
-  if (student.optionalFees?.uniform) totalDue += 25000;
-  if (student.optionalFees?.canteen) totalDue += 90000; // Trimestre
-  if (student.optionalFees?.transport) totalDue += 75000; // Trimestre
+  // Frais optionnels (tarifs de l'école, sinon DEFAULT_OPTIONAL_FEES)
+  const feeAmounts = resolveOptionalFees(optionalFeeAmounts);
+  if (student.optionalFees?.uniform) totalDue += feeAmounts.uniform;
+  if (student.optionalFees?.canteen) totalDue += feeAmounts.canteen;
+  if (student.optionalFees?.transport) totalDue += feeAmounts.transport;
 
   const remainingBalance = Math.max(0, totalDue - totalPaid);
 

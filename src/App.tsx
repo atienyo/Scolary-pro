@@ -9,6 +9,7 @@ import { FeeSettingsView } from './components/FeeSettingsView';
 import { SchoolSettingsView } from './components/SchoolSettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { DailyRegisterModal } from './components/DailyRegisterModal';
+import { CashReportModal } from './components/CashReportModal';
 import { NewStudentModal } from './components/NewStudentModal';
 import { AuthView } from './components/AuthView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
@@ -32,6 +33,7 @@ import { calculateStudentFinancials, formatCurrency } from './utils/formatters';
 import { supabaseService } from './services/supabaseService';
 import { authService } from './services/authService';
 import { realtimeService } from './services/realtimeService';
+import { storageService } from './services/storageService';
 import { Zap, CheckCircle2, Sparkles, X, LayoutDashboard, DollarSign, Users, AlertTriangle, Menu } from 'lucide-react';
 
 export function App() {
@@ -42,6 +44,10 @@ export function App() {
   const [showChangePassword, setShowChangePassword] = useState<boolean>(false);
   const [liveNotification, setLiveNotification] = useState<{ title: string; subtitle: string; amount?: number } | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  // Erreur d'enregistrement affichée à l'écran (une écriture ratée ne doit jamais passer inaperçue)
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  // École de l'utilisateur connecté. Null = mode démo / local (rien n'est envoyé à Supabase)
+  const [schoolId, setSchoolId] = useState<string | null>(null);
 
   // Application state with localStorage cache fallbacks
   const [schoolConfig, setSchoolConfig] = useState<SchoolConfig>(() => {
@@ -75,6 +81,7 @@ export function App() {
   } | null>(null);
 
   const [showDailyRegister, setShowDailyRegister] = useState<boolean>(false);
+  const [showCashReport, setShowCashReport] = useState<boolean>(false);
   const [showNewStudent, setShowNewStudent] = useState<boolean>(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [cashierPreselectedStudentId, setCashierPreselectedStudentId] = useState<string>('');
@@ -110,42 +117,74 @@ export function App() {
     };
   }, []);
 
-  // Initial fetch from Supabase if connected
+  // Rattache l'utilisateur connecté à son école (créée automatiquement au premier login)
+  const currentUserId = currentUser?.id;
   useEffect(() => {
-    if (!supabaseService.isConfigured()) return;
+    if (!supabaseService.isConfigured() || !currentUserId) {
+      setSchoolId(null);
+      storageService.setSchool(null);
+      return;
+    }
+
+    let cancelled = false;
+    supabaseService.ensureMySchool().then((membership) => {
+      if (cancelled) return;
+      setSchoolId(membership?.schoolId ?? null);
+      storageService.setSchool(membership?.schoolId ?? null);
+      if (membership) setCurrentRole(membership.role);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUserId]);
+
+  // Chargement des données de l'école depuis Supabase
+  useEffect(() => {
+    if (!schoolId) return;
 
     const loadRemoteData = async () => {
       try {
         const [remoteConfig, remotePlans, remoteStudents, remotePayments] = await Promise.all([
-          supabaseService.getSchoolConfig(),
-          supabaseService.getFeePlans(),
-          supabaseService.getStudents(),
-          supabaseService.getPayments()
+          supabaseService.getSchoolConfig(schoolId),
+          supabaseService.getFeePlans(schoolId),
+          supabaseService.getStudents(schoolId),
+          supabaseService.getPayments(schoolId)
         ]);
 
         if (remoteConfig) {
-          setSchoolConfig(remoteConfig);
-          localStorage.setItem('scolarpay_school_config', JSON.stringify(remoteConfig));
+          // Une école toute neuve n'a que son nom : les champs vides reprennent les valeurs par défaut
+          const filled = Object.fromEntries(
+            Object.entries(remoteConfig).filter(([, value]) => value !== null && value !== undefined)
+          );
+          setSchoolConfig({ ...initialSchoolConfig, ...filled } as SchoolConfig);
         }
         if (remotePlans !== null) {
           setFeePlans(remotePlans);
-          localStorage.setItem('scolarpay_fee_plans', JSON.stringify(remotePlans));
         }
         if (remoteStudents !== null) {
           setStudents(remoteStudents);
-          localStorage.setItem('scolarpay_students', JSON.stringify(remoteStudents));
         }
         if (remotePayments !== null) {
           setPayments(remotePayments);
-          localStorage.setItem('scolarpay_payments', JSON.stringify(remotePayments));
+        }
+        if (!remoteConfig || remotePlans === null || remoteStudents === null || remotePayments === null) {
+          setErrorNotice('Certaines données de l\'école n\'ont pas pu être chargées. Vérifiez la connexion internet puis rechargez la page.');
         }
       } catch (err) {
         console.error('Erreur synchronisation Supabase:', err);
+        setErrorNotice('Impossible de charger les données de l\'école. Vérifiez la connexion internet.');
       }
     };
 
     loadRemoteData();
-  }, []);
+  }, [schoolId]);
+
+  // Affiche l'erreur d'une écriture Supabase
+  const reportWrite = (action: string) => (result: { ok: boolean; error?: string }) => {
+    if (!result.ok) {
+      setErrorNotice(`${action} : échec de l'enregistrement en ligne (${result.error || 'erreur inconnue'}). Réessayez.`);
+    }
+  };
 
   // Adds a payment already persisted elsewhere (realtime, Moneroo server) without duplicating it
   const mergeIncomingPayment = (newPayment: PaymentTransaction) => {
@@ -155,9 +194,10 @@ export function App() {
     });
   };
 
-  // Supabase Realtime Live Subscription
+  // Supabase Realtime Live Subscription (uniquement les événements de l'école connectée)
   useEffect(() => {
-    const unsubscribe = realtimeService.subscribe({
+    if (!schoolId) return;
+    const unsubscribe = realtimeService.subscribe(schoolId, {
       onPaymentInsert: (newPayment) => {
         mergeIncomingPayment(newPayment);
         setLiveNotification({
@@ -189,7 +229,7 @@ export function App() {
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
-  }, []);
+  }, [schoolId]);
 
   // Persist state updates to localStorage
   useEffect(() => {
@@ -213,7 +253,7 @@ export function App() {
     let overdue = 0;
     let critical = 0;
     students.forEach((s) => {
-      const fin = calculateStudentFinancials(s, feePlans, payments);
+      const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
       if (fin.hasCriticalOverdue || fin.status === 'CRITICAL' || (fin.daysLate > 7 && fin.remainingBalance > 0)) {
         critical++;
       }
@@ -222,7 +262,7 @@ export function App() {
       }
     });
     return { overdueCount: overdue, criticalCount: critical };
-  }, [students, feePlans, payments]);
+  }, [students, feePlans, payments, schoolConfig.optionalFeeAmounts]);
 
   // Active cashier title
   const activeCashierName = useMemo(() => {
@@ -257,16 +297,52 @@ export function App() {
 
   const handleLogout = async () => {
     await authService.signOut();
+    // Vide le cache local : le prochain utilisateur de ce navigateur ne doit pas voir les données de cette école
+    ['scolarpay_school_config', 'scolarpay_fee_plans', 'scolarpay_students', 'scolarpay_payments'].forEach((key) =>
+      localStorage.removeItem(key)
+    );
+    setSchoolConfig(initialSchoolConfig);
+    setFeePlans(initialFeePlans);
+    setStudents(initialStudents);
+    setPayments(initialPayments);
+    setSchoolId(null);
     setCurrentUser(null);
     setPublicView('LANDING');
   };
 
   // Handlers with Supabase sync
-  const handlePaymentSuccess = (newPayment: PaymentTransaction) => {
-    setPayments((prev) => [newPayment, ...prev]);
-    if (supabaseService.isConfigured()) {
-      supabaseService.addPayment(newPayment);
+  // Enregistre un paiement du guichet. Renvoie le paiement enregistré (avec son numéro de reçu définitif)
+  // ou null si l'enregistrement a échoué : dans ce cas aucun reçu ne doit être remis au parent.
+  const handlePaymentSuccess = async (newPayment: PaymentTransaction): Promise<PaymentTransaction | null> => {
+    if (!schoolId) {
+      setPayments((prev) => [newPayment, ...prev]);
+      return newPayment;
     }
+
+    try {
+      return await saveCashierPayment(schoolId, newPayment);
+    } catch (err) {
+      setErrorNotice(`Paiement NON enregistré (${(err as Error).message || 'connexion interrompue'}). Aucun reçu n'a été émis : réessayez.`);
+      return null;
+    }
+  };
+
+  const saveCashierPayment = async (schoolId: string, newPayment: PaymentTransaction): Promise<PaymentTransaction | null> => {
+    const numbering = await supabaseService.nextReceiptNumber(schoolId);
+    if (!numbering.ok) {
+      setErrorNotice(`Paiement NON enregistré : impossible d'obtenir un numéro de reçu (${numbering.error}). Vérifiez la connexion et réessayez.`);
+      return null;
+    }
+
+    const saved: PaymentTransaction = { ...newPayment, receiptNumber: numbering.receiptNumber };
+    const result = await supabaseService.addPayment(schoolId, saved);
+    if (!result.ok) {
+      setErrorNotice(`Paiement NON enregistré (${result.error}). Aucun reçu n'a été émis : réessayez.`);
+      return null;
+    }
+
+    setPayments((prev) => (prev.some((p) => p.id === saved.id) ? prev : [saved, ...prev]));
+    return saved;
   };
 
   const handleSaveStudent = (student: Student) => {
@@ -277,29 +353,29 @@ export function App() {
       }
       return [student, ...prev];
     });
-    if (supabaseService.isConfigured()) {
-      supabaseService.addOrUpdateStudent(student);
+    if (schoolId) {
+      supabaseService.addOrUpdateStudent(schoolId, student).then(reportWrite('Élève'));
     }
   };
 
   const handleDeleteStudent = (studentId: string) => {
     setStudents((prev) => prev.filter((s) => s.id !== studentId));
-    if (supabaseService.isConfigured()) {
-      supabaseService.deleteStudent(studentId);
+    if (schoolId) {
+      supabaseService.deleteStudent(schoolId, studentId).then(reportWrite('Suppression de l\'élève'));
     }
   };
 
   const handleUpdateSchoolConfig = (newConfig: SchoolConfig) => {
     setSchoolConfig(newConfig);
-    if (supabaseService.isConfigured()) {
-      supabaseService.saveSchoolConfig(newConfig);
+    if (schoolId) {
+      supabaseService.saveSchoolConfig(schoolId, newConfig).then(reportWrite('Paramètres de l\'école'));
     }
   };
 
   const handleUpdateFeePlans = (newPlans: ClassFeePlan[]) => {
     setFeePlans(newPlans);
-    if (supabaseService.isConfigured()) {
-      newPlans.forEach((plan) => supabaseService.saveFeePlan(plan));
+    if (schoolId) {
+      supabaseService.syncFeePlans(schoolId, newPlans).then(reportWrite('Grilles tarifaires'));
     }
   };
 
@@ -310,7 +386,7 @@ export function App() {
 
   const handleViewReceipt = (payment: PaymentTransaction, remaining?: number, total?: number) => {
     const student = students.find((s) => s.id === payment.studentId);
-    const fin = student ? calculateStudentFinancials(student, feePlans, payments) : null;
+    const fin = student ? calculateStudentFinancials(student, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts) : null;
     setActiveReceipt({
       payment,
       remainingBalance: remaining !== undefined ? remaining : (fin?.remainingBalance || 0),
@@ -392,10 +468,11 @@ export function App() {
           currentRole={currentRole}
           setCurrentRole={setCurrentRole}
           currentUser={currentUser}
-          isSupabaseConnected={supabaseService.isConfigured()}
+          isSupabaseConnected={Boolean(schoolId)}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(prev => !prev)}
           onOpenCashier={() => setCurrentTab('cashier')}
           onOpenDailyRegister={() => setShowDailyRegister(true)}
+          onOpenCashReport={() => setShowCashReport(true)}
           onQuickSearch={(query) => {
             if (query.trim()) {
               setCurrentTab('students');
@@ -564,6 +641,20 @@ export function App() {
           schoolConfig={schoolConfig}
           cashierName={activeCashierName}
           onClose={() => setShowDailyRegister(false)}
+          onOpenCashReport={() => {
+            setShowDailyRegister(false);
+            setShowCashReport(true);
+          }}
+        />
+      )}
+
+      {/* Rapport de caisse mensuel / annuel */}
+      {showCashReport && (
+        <CashReportModal
+          payments={payments}
+          schoolConfig={schoolConfig}
+          cashierName={activeCashierName}
+          onClose={() => setShowCashReport(false)}
         />
       )}
 
@@ -587,6 +678,37 @@ export function App() {
           userEmail={currentUser.email}
           onClose={() => setShowChangePassword(false)}
         />
+      )}
+
+      {/* Erreur d'enregistrement : reste affichée jusqu'à fermeture */}
+      {errorNotice && (
+        <div role="alert" style={{
+          position: 'fixed',
+          top: '1rem',
+          right: '1rem',
+          left: '1rem',
+          zIndex: 100000,
+          background: '#7f1d1d',
+          color: '#ffffff',
+          borderRadius: '14px',
+          padding: '0.9rem 1.1rem',
+          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.3)',
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: '0.75rem',
+          maxWidth: '560px',
+          margin: '0 auto'
+        }}>
+          <AlertTriangle size={20} color="#fecaca" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+          <div style={{ flex: 1, fontSize: '0.85rem', lineHeight: 1.45 }}>{errorNotice}</div>
+          <button
+            onClick={() => setErrorNotice(null)}
+            aria-label="Fermer"
+            style={{ background: 'none', border: 'none', color: '#fecaca', cursor: 'pointer', padding: '0.1rem' }}
+          >
+            <X size={16} />
+          </button>
+        </div>
       )}
 
       {/* Floating Live Realtime Notification Toast */}

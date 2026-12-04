@@ -461,9 +461,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
               {/* Signatures & Stamp */}
               <div style={{ textAlign: 'center', minWidth: '180px' }}>
-                <div style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, marginBottom: '2.5rem' }}>
+                <div style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 700, marginBottom: schoolConfig.stampUrl ? '0.25rem' : '2.5rem' }}>
                   Le Caissier / L'Économe
                 </div>
+                {schoolConfig.stampUrl && (
+                  <img
+                    src={schoolConfig.stampUrl}
+                    alt="Cachet officiel de l'établissement"
+                    style={{ height: '70px', maxWidth: '160px', objectFit: 'contain', display: 'block', margin: '0 auto 0.25rem', opacity: 0.9 }}
+                  />
+                )}
                 <div style={{
                   fontSize: '0.8rem',
                   fontWeight: 800,
