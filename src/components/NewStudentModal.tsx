@@ -85,7 +85,7 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
     if (!firstName || !lastName || !guardianName) return;
 
     const savedStudent: Student = {
-      id: initialStudent?.id || `std-${Date.now()}`,
+      id: initialStudent?.id || `std-${crypto.randomUUID()}`,
       matricule: matricule || `MAT-${Date.now().toString().slice(-6)}`,
       firstName,
       lastName: lastName.toUpperCase(),

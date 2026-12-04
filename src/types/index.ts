@@ -8,8 +8,9 @@ export type PaymentMethod =
   | 'MTN_MOMO' 
   | 'ESPECES' 
   | 'CHEQUE' 
-  | 'VIREMENT_BANCAIRE' 
-  | 'CARTE';
+  | 'VIREMENT_BANCAIRE'
+  | 'CARTE'
+  | 'MONEROO'; // Paiement en ligne (Mobile Money / Carte) confirmé par le serveur
 
 export type SchoolLevel = 'COLLEGE' | 'LYCEE';
 
@@ -122,6 +123,21 @@ export interface StudentFinancialSummary {
   overdueInstallments?: InstallmentStatusItem[];
   criticalOverdueInstallments?: InstallmentStatusItem[];
   lateOverdueInstallments?: InstallmentStatusItem[];
+}
+
+// Réponse de GET /api/moneroo/status
+export interface OnlinePaymentStatus {
+  reference: string;
+  status: 'pending' | 'completed' | 'failed';
+  amount: number;
+  currency: Currency;
+  studentName: string;
+  className: string;
+  installmentTarget: string;
+  schoolName: string | null;
+  checkoutUrl: string | null;
+  failureReason: string | null;
+  payment: PaymentTransaction | null;
 }
 
 export interface AuthUser {

@@ -51,7 +51,8 @@ export const DailyRegisterModal: React.FC<DailyRegisterModalProps> = ({
   const mobileMoneyTotal = 
     (totalsByMethod['WAVE']?.total || 0) + 
     (totalsByMethod['ORANGE_MONEY']?.total || 0) + 
-    (totalsByMethod['MTN_MOMO']?.total || 0);
+    (totalsByMethod['MTN_MOMO']?.total || 0) +
+    (totalsByMethod['MONEROO']?.total || 0);
   const bankTotal = 
     (totalsByMethod['CHEQUE']?.total || 0) + 
     (totalsByMethod['VIREMENT_BANCAIRE']?.total || 0) + 
