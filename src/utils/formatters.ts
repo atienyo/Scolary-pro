@@ -112,7 +112,9 @@ export function parseSafeDate(dStr: string | undefined | null): Date {
 export function formatDate(dateString: string, includeTime: boolean = false): string {
   try {
     if (!dateString) return '-';
-    const date = parseSafeDate(dateString);
+    // Horodatage ISO complet (paiements) : on garde l'heure, que parseSafeDate supprime
+    const isIsoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(dateString);
+    const date = includeTime && isIsoTimestamp ? new Date(dateString) : parseSafeDate(dateString);
     if (isNaN(date.getTime())) return dateString;
     
     if (includeTime) {
@@ -227,6 +229,22 @@ export function getEffectiveReferenceDate(currentDateStr?: string | null, feePla
   return now;
 }
 
+/** Ids des reçus annulés par un avis d'annulation */
+export function getCancelledPaymentIds(payments: PaymentTransaction[]): Set<string> {
+  return new Set(payments.map((p) => p.cancelsPaymentId).filter((id): id is string => Boolean(id)));
+}
+
+/** Vrai pour un avis d'annulation (ANN-…) */
+export function isCancellation(payment: PaymentTransaction): boolean {
+  return Boolean(payment.cancelsPaymentId);
+}
+
+/** Paiements qui comptent réellement : sans les reçus annulés ni leurs avis d'annulation */
+export function getEffectivePayments(payments: PaymentTransaction[]): PaymentTransaction[] {
+  const cancelled = getCancelledPaymentIds(payments);
+  return payments.filter((p) => !p.cancelsPaymentId && !cancelled.has(p.id));
+}
+
 export function calculateStudentFinancials(
   student: Student,
   feePlans: ClassFeePlan[],
@@ -260,7 +278,8 @@ export function calculateStudentFinancials(
     ]
   };
 
-  const studentPayments = payments.filter(p => p.studentId === student.id);
+  // Un reçu annulé et son avis d'annulation s'annulent : ils ne comptent ni dans le payé ni dans la date du dernier versement
+  const studentPayments = getEffectivePayments(payments.filter(p => p.studentId === student.id));
   const totalPaid = studentPayments.reduce((acc, p) => acc + p.amount, 0);
 
   // Apply discount on tuition base if applicable

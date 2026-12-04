@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { PaymentStatusTag } from './PaymentStatusTag';
 import { 
   Users, 
   Search, 
@@ -605,6 +606,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                           <div>
                             <div style={{ fontWeight: 700, color: 'var(--primary)', fontFamily: 'var(--font-mono)' }}>
                               {p.receiptNumber}
+                              <PaymentStatusTag payment={p} payments={payments} />
                             </div>
                             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                               {formatDate(p.timestamp, true)} • {p.installmentTarget}

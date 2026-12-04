@@ -15,7 +15,7 @@ import {
   Coins
 } from 'lucide-react';
 import { authService } from '../services/authService';
-import { AuthUser, UserRole } from '../types';
+import { AuthUser } from '../types';
 
 interface AuthViewProps {
   onAuthSuccess: (user: AuthUser) => void;
@@ -57,7 +57,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState<UserRole>('DIRECTOR');
+  // Le rôle réel est attribué par l'école (invitation) ou DIRECTOR pour une nouvelle école
   const [showPassword, setShowPassword] = useState(false);
 
   // Status feedback
@@ -111,7 +111,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
     }
 
     setIsLoading(true);
-    const res = await authService.signUp(email, password, fullName, role);
+    const res = await authService.signUp(email, password, fullName, 'DIRECTOR');
     setIsLoading(false);
 
     if (res.error) {
@@ -627,32 +627,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                    Rôle dans l'établissement
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <Shield size={17} color="#94a3b8" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
-                    <select
-                      value={role}
-                      onChange={(e) => setRole(e.target.value as UserRole)}
-                      style={{
-                        width: '100%',
-                        padding: '0.65rem 0.85rem 0.65rem 2.4rem',
-                        borderRadius: '10px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '0.85rem',
-                        outline: 'none',
-                        background: '#ffffff',
-                        boxSizing: 'border-box',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <option value="DIRECTOR">Directeur Général / Fondateur</option>
-                      <option value="BURSAR">Économe / Intendant</option>
-                      <option value="CASHIER">Caissier / Agent de Guichet</option>
-                    </select>
-                  </div>
+                <div style={{ marginBottom: '1rem', display: 'flex', gap: '0.6rem', alignItems: 'flex-start', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.7rem 0.85rem', fontSize: '0.78rem', color: '#334155', lineHeight: 1.45 }}>
+                  <Shield size={17} color="#64748b" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                  <span>
+                    Vous créez votre établissement et vous en serez le directeur.
+                    Si votre directeur vous a invité, utilisez l'adresse e-mail de l'invitation :
+                    vous rejoindrez son établissement avec le rôle qu'il a choisi.
+                  </span>
                 </div>
 
                 <div style={{ marginBottom: '1.25rem' }}>

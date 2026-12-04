@@ -11,9 +11,11 @@ import {
   Sliders, 
   DollarSign, 
   Layers, 
-  X 
+  X,
+  ShieldCheck
 } from 'lucide-react';
-import { SchoolConfig } from '../types';
+import { SchoolConfig, UserRole } from '../types';
+import { canOpenTab } from '../utils/permissions';
 
 interface SidebarProps {
   currentTab: string;
@@ -23,6 +25,7 @@ interface SidebarProps {
   criticalCount?: number;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
+  currentRole: UserRole;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -33,6 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   criticalCount = 0,
   isMobileOpen = false,
   onCloseMobile,
+  currentRole,
 }) => {
   const navItems = [
     {
@@ -80,7 +84,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: overdueCount > 0 ? `${overdueCount}` : null,
       badgeColor: '#f59e0b',
     },
-  ];
+    {
+      id: 'team',
+      label: 'Équipe & Accès',
+      icon: ShieldCheck,
+      badge: null,
+    },
+  ].filter((item) => canOpenTab(currentRole, item.id));
 
   return (
     <aside className={`sidebar no-print ${isMobileOpen ? 'mobile-open' : ''}`}>

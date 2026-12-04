@@ -19,7 +19,7 @@ npx vercel dev    # Vite + the /api serverless functions (needed to exercise Mon
 
 There is no test framework and there are no tests.
 
-Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, then `supabase_cachet.sql`, then `supabase_storage.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling. `supabase_schema.sql` enables RLS but creates **no** policy: never add a `USING (true)` policy there, it would expose every school's data.
+Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, then `supabase_cachet.sql`, then `supabase_storage.sql`, then `supabase_roles.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling. `supabase_schema.sql` enables RLS but creates **no** policy: never add a `USING (true)` policy there, it would expose every school's data.
 
 ## Architecture
 
@@ -39,6 +39,15 @@ There is no router and no state library. `App.tsx` owns the four domain collecti
 The TypeScript interfaces in `src/types/index.ts` map **1:1 to Postgres columns with quoted camelCase names** (`"firstName"`, `"classId"`, …). Objects are upserted as-is and nothing converts field names. Adding a field to a type therefore needs a matching quoted-camelCase column in `supabase_schema.sql`. `installments` and `optionalFees` are JSONB. `payments.timestamp` is an ISO string stored as TEXT. Upsert conflict keys: `id` for most tables, `classId` for `fee_plans`.
 
 `supabase_multi_ecoles.sql` replaces the public RLS policies of `supabase_schema.sql`. Tables `schools` and `school_members` link users to schools, and every data table has a `school_id` (default `current_school_id()`). Policies allow access only when `is_school_member(school_id)`. The anon key can read nothing. `payments` allows SELECT and INSERT only, so a receipt cannot be edited or deleted from the app. Uniqueness is per school: `fee_plans` PK is `(school_id, "classId")` (upsert conflict key `school_id,classId`), and `(school_id, matricule)` and `(school_id, "receiptNumber")` are unique. `school_config.id` equals the school id.
+
+### Roles and receipt cancellation (`supabase_roles.sql`)
+The role comes from `school_members.role`, returned by `ensure_my_school`. It is never chosen in the UI: the header has no role switcher, sign-up always creates a DIRECTOR, and `App.tsx` derives `currentRole` from the membership (`CASHIER` until it is known; `currentUser.role` only in demo/local mode). `src/utils/permissions.ts` (`can`, `canOpenTab`) mirrors the database rules:
+- **DIRECTOR**: everything, including the `team` tab (`TeamView`) and school settings.
+- **BURSAR**: fee plans, student deletion, receipt cancellation.
+- **CASHIER**: cashier counter, creating and editing students.
+The database enforces the same rules with `has_school_role` in the RLS policies. Hiding a button is never the protection. The director invites staff by e-mail (`invite_member`). On first login, `ensure_my_school` makes an invited user (confirmed e-mail only) join that school instead of creating a new one. The team is managed through the RPCs `list_school_team`, `update_member_role`, `remove_member` and `revoke_invitation`. A school always keeps at least one director.
+
+A receipt is never deleted or edited. `cancel_payment` (DIRECTOR or BURSAR, reason of at least 5 characters) inserts a **cancellation notice**: a `payments` row with a negative amount, `"cancelsPaymentId"` pointing at the original, `"cancelReason"`, and a number `ANN-<year>-000001` from its own counter (`cancellation_counters`), so `REC-` numbers stay gapless. The RLS insert policy only accepts positive payments without cancellation fields, so notices go only through the RPC. `getEffectivePayments` (formatters) leaves out cancelled receipts and their notices from student balances. Cash reports and the daily register keep both rows: the notice reduces the cash on its own day. `PaymentStatusTag` labels them in payment lists, and `ReceiptModal` / the PDF show the « ANNULÉ » mark.
 
 ### Financial engine: `calculateStudentFinancials` in `src/utils/formatters.ts`
 This function holds the core business logic. The dashboard, overdue view, sidebar badges, cashier, receipts and CSV exports all use it, so a change here affects every screen. Its main rules:

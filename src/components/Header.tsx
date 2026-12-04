@@ -24,7 +24,6 @@ import { SchoolConfig, UserRole, AuthUser } from '../types';
 interface HeaderProps {
   schoolConfig: SchoolConfig;
   currentRole: UserRole;
-  setCurrentRole: (role: UserRole) => void;
   currentUser?: AuthUser | null;
   onOpenCashier: () => void;
   onOpenDailyRegister: () => void;
@@ -39,7 +38,6 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   schoolConfig,
   currentRole,
-  setCurrentRole,
   currentUser,
   onOpenCashier,
   onOpenDailyRegister,
@@ -90,9 +88,10 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
+  // Le rôle vient de l'école (school_members) : il ne se change pas depuis l'en-tête
   const displayName = currentUser?.fullName || (
-    currentRole === 'DIRECTOR' ? schoolConfig.directorName : currentRole === 'BURSAR' ? schoolConfig.bursarName : 'Mme KOUADIO'
-  );
+    currentRole === 'DIRECTOR' ? schoolConfig.directorName : currentRole === 'BURSAR' ? schoolConfig.bursarName : ''
+  ) || currentUser?.email || 'Utilisateur';
 
   return (
     <header className="header no-print">
@@ -370,30 +369,6 @@ export const Header: React.FC<HeaderProps> = ({
                 }}>
                   {getRoleBadge(currentRole).label}
                 </div>
-              </div>
-
-              {/* Modifier rôle rapide */}
-              <div style={{ padding: '0.4rem 0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Rôle actif :</span>
-                <select
-                  value={currentRole}
-                  onChange={(e) => {
-                    setCurrentRole(e.target.value as UserRole);
-                  }}
-                  style={{
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '6px',
-                    fontSize: '0.72rem',
-                    padding: '0.2rem 0.4rem',
-                    background: '#ffffff',
-                    fontWeight: 600,
-                    color: '#334155'
-                  }}
-                >
-                  <option value="DIRECTOR">Directeur</option>
-                  <option value="BURSAR">Économe</option>
-                  <option value="CASHIER">Caissier</option>
-                </select>
               </div>
 
               {/* Option Modifier Mot de passe */}

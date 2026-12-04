@@ -29,8 +29,11 @@ export const pdfService = {
     payment: PaymentTransaction,
     schoolConfig: SchoolConfig,
     remainingBalance: number,
-    totalAnnualTuition: number
+    totalAnnualTuition: number,
+    // Avis d'annulation qui annule ce reçu (le reçu porte alors la mention ANNULÉ)
+    cancellation?: PaymentTransaction | null
   ): Promise<void> {
+    const isCancellationNotice = Boolean(payment.cancelsPaymentId);
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',
@@ -86,7 +89,7 @@ export const pdfService = {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.setTextColor(30, 41, 59);
-    doc.text('REÇU OFFICIEL D\'ENCAISSEMENT', margin + 6, 49);
+    doc.text(isCancellationNotice ? 'AVIS D\'ANNULATION DE REÇU' : 'REÇU OFFICIEL D\'ENCAISSEMENT', margin + 6, 49);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
@@ -256,6 +259,23 @@ export const pdfService = {
     doc.setTextColor(148, 163, 184);
     doc.text('Ce reçu est une pièce justificative officielle de paiement. Veuillez le conserver précieusement.', pageWidth / 2, 285, { align: 'center' });
     doc.text(`Document généré par ScolarPay Pro - Système de Gestion Scolaire & Caisse | ${schoolConfig.name}`, pageWidth / 2, 289, { align: 'center' });
+
+    // Reçu annulé ou avis d'annulation : mention visible sur toute la page
+    if (cancellation || isCancellationNotice) {
+      const pageHeight = doc.internal.pageSize.getHeight();
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(70);
+      doc.setTextColor(252, 165, 165); // rouge clair : le texte du reçu reste lisible
+      doc.text(isCancellationNotice ? 'ANNULATION' : 'ANNULÉ', pageWidth / 2, pageHeight / 2, { align: 'center', angle: 30 });
+      doc.setFontSize(9);
+      doc.setTextColor(185, 28, 28);
+      const note = isCancellationNotice
+        ? `Annule le reçu ${payment.reference || ''} - Motif : ${payment.cancelReason || payment.notes || ''}`
+        : `Reçu annulé par l'avis ${cancellation?.receiptNumber} du ${new Date(cancellation!.timestamp).toLocaleDateString('fr-FR')} - Motif : ${cancellation?.cancelReason || ''}`;
+      // Une seule ligne entre le titre et le bloc élève (le motif complet reste en base)
+      const [firstLine] = doc.splitTextToSize(note, pageWidth - margin * 2) as string[];
+      doc.text(firstLine, margin, 60);
+    }
 
     // Téléchargement du fichier
     const cleanStudent = payment.studentName.replace(/[^a-zA-Z0-9]/g, '_');

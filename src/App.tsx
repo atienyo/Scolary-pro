@@ -14,6 +14,8 @@ import { NewStudentModal } from './components/NewStudentModal';
 import { AuthView } from './components/AuthView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { LandingPageView } from './components/LandingPageView';
+import { TeamView } from './components/TeamView';
+import { can, canOpenTab } from './utils/permissions';
 
 import { 
   initialSchoolConfig, 
@@ -71,7 +73,11 @@ export function App() {
   });
 
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
-  const [currentRole, setCurrentRole] = useState<UserRole>('DIRECTOR');
+  // Rôle dans l'école (school_members), connu après ensure_my_school. Ne se change pas depuis l'interface.
+  const [memberRole, setMemberRole] = useState<UserRole | null>(null);
+  // En ligne : rôle donné par l'école (le moins de droits tant qu'il n'est pas connu).
+  // Démo / local : rôle du compte local.
+  const currentRole: UserRole = schoolId ? (memberRole ?? 'CASHIER') : (currentUser?.role ?? 'DIRECTOR');
   
   // Modals state
   const [activeReceipt, setActiveReceipt] = useState<{
@@ -93,7 +99,6 @@ export function App() {
         const user = await authService.getCurrentUser();
         if (user) {
           setCurrentUser(user);
-          setCurrentRole(user.role);
         }
       } catch (e) {
         console.error('Erreur vérification auth:', e);
@@ -107,9 +112,6 @@ export function App() {
     // Listen to Supabase auth state changes
     const unsubscribe = authService.onAuthStateChange((user) => {
       setCurrentUser(user);
-      if (user) {
-        setCurrentRole(user.role);
-      }
     });
 
     return () => {
@@ -131,7 +133,7 @@ export function App() {
       if (cancelled) return;
       setSchoolId(membership?.schoolId ?? null);
       storageService.setSchool(membership?.schoolId ?? null);
-      if (membership) setCurrentRole(membership.role);
+      setMemberRole(membership?.role ?? null);
     });
     return () => {
       cancelled = true;
@@ -201,7 +203,10 @@ export function App() {
       onPaymentInsert: (newPayment) => {
         mergeIncomingPayment(newPayment);
         setLiveNotification({
-          title: '⚡ Paiement Encaissé en Temps Réel !',
+          // Un avis d'annulation n'est pas un encaissement
+          title: newPayment.cancelsPaymentId
+            ? `🚫 Reçu ${newPayment.reference || ''} annulé`
+            : '⚡ Paiement Encaissé en Temps Réel !',
           subtitle: `${newPayment.studentName} (${newPayment.className}) • ${newPayment.installmentTarget}`,
           amount: newPayment.amount
         });
@@ -267,6 +272,9 @@ export function App() {
     localStorage.setItem('scolarpay_payments', JSON.stringify(payments));
   }, [payments]);
 
+  // Onglet affiché : un onglet réservé à un autre rôle retombe sur le tableau de bord
+  const visibleTab = canOpenTab(currentRole, currentTab) ? currentTab : 'dashboard';
+
   // Compute overdue count and critical count for sidebar badges
   const { overdueCount, criticalCount } = useMemo(() => {
     let overdue = 0;
@@ -300,7 +308,6 @@ export function App() {
   // Auth Handlers
   const handleAuthSuccess = (user: AuthUser) => {
     setCurrentUser(user);
-    setCurrentRole(user.role);
   };
 
   const handleStartDemo = () => {
@@ -325,6 +332,7 @@ export function App() {
     setStudents(initialStudents);
     setPayments(initialPayments);
     setSchoolId(null);
+    setMemberRole(null);
     setCurrentUser(null);
     setPublicView('LANDING');
   };
@@ -362,6 +370,40 @@ export function App() {
 
     setPayments((prev) => (prev.some((p) => p.id === saved.id) ? prev : [saved, ...prev]));
     return saved;
+  };
+
+  // Annule un reçu par un avis d'annulation (montant négatif). En ligne, la base vérifie le rôle et attribue le numéro ANN-…
+  const handleCancelPayment = async (payment: PaymentTransaction, reason: string): Promise<boolean> => {
+    let notice: PaymentTransaction;
+    if (schoolId) {
+      const res = await supabaseService.cancelPayment(payment.id, reason);
+      if (!res.ok) {
+        setErrorNotice(`Annulation NON enregistrée : ${res.error}.`);
+        return false;
+      }
+      notice = res.payment;
+    } else {
+      // Mode démo / local : numéro provisoire
+      notice = {
+        id: `pay-ann-${crypto.randomUUID()}`,
+        receiptNumber: `ANN-${new Date().getFullYear()}-L${Date.now().toString(36).toUpperCase()}`,
+        studentId: payment.studentId,
+        studentName: payment.studentName,
+        studentMatricule: payment.studentMatricule,
+        className: payment.className,
+        amount: -payment.amount,
+        method: payment.method,
+        reference: payment.receiptNumber,
+        cashierName: activeCashierName,
+        timestamp: new Date().toISOString(),
+        notes: reason,
+        installmentTarget: `Annulation du reçu ${payment.receiptNumber}`,
+        cancelsPaymentId: payment.id,
+        cancelReason: reason,
+      };
+    }
+    setPayments((prev) => (prev.some((p) => p.id === notice.id) ? prev : [notice, ...prev]));
+    return true;
   };
 
   const handleSaveStudent = (student: Student) => {
@@ -471,7 +513,8 @@ export function App() {
 
       {/* Sidebar Navigation (Desktop Static & Mobile Off-canvas Drawer) */}
       <Sidebar
-        currentTab={currentTab}
+        currentRole={currentRole}
+        currentTab={visibleTab}
         setCurrentTab={setCurrentTab}
         schoolConfig={schoolConfig}
         overdueCount={overdueCount}
@@ -485,7 +528,6 @@ export function App() {
         <Header
           schoolConfig={schoolConfig}
           currentRole={currentRole}
-          setCurrentRole={setCurrentRole}
           currentUser={currentUser}
           isSupabaseConnected={Boolean(schoolId)}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(prev => !prev)}
@@ -502,7 +544,7 @@ export function App() {
         />
 
         {/* Dynamic View Router */}
-        {currentTab === 'dashboard' && (
+        {visibleTab === 'dashboard' && (
           <DashboardView
             students={students}
             feePlans={feePlans}
@@ -513,7 +555,7 @@ export function App() {
           />
         )}
 
-        {currentTab === 'cashier' && (
+        {visibleTab === 'cashier' && (
           <CashierView
             students={students}
             feePlans={feePlans}
@@ -528,7 +570,7 @@ export function App() {
           />
         )}
 
-        {currentTab === 'students' && (
+        {visibleTab === 'students' && (
           <StudentsView
             students={students}
             feePlans={feePlans}
@@ -541,24 +583,24 @@ export function App() {
             onEditStudent={(student) => {
               setEditingStudent(student);
             }}
-            onDeleteStudent={handleDeleteStudent}
+            onDeleteStudent={can(currentRole, 'DELETE_STUDENT') ? handleDeleteStudent : undefined}
             onPayForStudent={handlePayForStudent}
             onViewReceipt={(p, rem, tot) => handleViewReceipt(p, rem, tot)}
           />
         )}
 
-        {(currentTab === 'overdue' || currentTab === 'overdue-critical') && (
+        {(visibleTab === 'overdue' || visibleTab === 'overdue-critical') && (
           <OverdueView
             students={students}
             feePlans={feePlans}
             payments={payments}
             schoolConfig={schoolConfig}
-            initialFilter={currentTab === 'overdue-critical' ? 'CRITICAL_7' : 'ALL_UNPAID'}
+            initialFilter={visibleTab === 'overdue-critical' ? 'CRITICAL_7' : 'ALL_UNPAID'}
             onPayForStudent={handlePayForStudent}
           />
         )}
 
-        {currentTab === 'fees' && (
+        {visibleTab === 'fees' && (
           <FeeSettingsView
             feePlans={feePlans}
             schoolConfig={schoolConfig}
@@ -566,18 +608,22 @@ export function App() {
           />
         )}
 
-        {currentTab === 'settings' && (
+        {visibleTab === 'settings' && (
           <SchoolSettingsView
             schoolConfig={schoolConfig}
             onUpdateSchoolConfig={handleUpdateSchoolConfig}
           />
+        )}
+
+        {visibleTab === 'team' && (
+          <TeamView schoolId={schoolId} currentUserId={currentUser.id} />
         )}
       </main>
 
       {/* Mobile Bottom Navigation Bar (Phones & Tablets) */}
       <nav className="mobile-bottom-nav no-print" aria-label="Navigation mobile">
         <button
-          className={`mobile-nav-item ${currentTab === 'dashboard' ? 'active' : ''}`}
+          className={`mobile-nav-item ${visibleTab === 'dashboard' ? 'active' : ''}`}
           onClick={() => {
             setCurrentTab('dashboard');
             setIsMobileSidebarOpen(false);
@@ -590,7 +636,7 @@ export function App() {
         </button>
 
         <button
-          className={`mobile-nav-item ${currentTab === 'cashier' ? 'active' : ''}`}
+          className={`mobile-nav-item ${visibleTab === 'cashier' ? 'active' : ''}`}
           onClick={() => {
             setCurrentTab('cashier');
             setIsMobileSidebarOpen(false);
@@ -603,7 +649,7 @@ export function App() {
         </button>
 
         <button
-          className={`mobile-nav-item ${currentTab === 'students' ? 'active' : ''}`}
+          className={`mobile-nav-item ${visibleTab === 'students' ? 'active' : ''}`}
           onClick={() => {
             setCurrentTab('students');
             setIsMobileSidebarOpen(false);
@@ -616,7 +662,7 @@ export function App() {
         </button>
 
         <button
-          className={`mobile-nav-item ${currentTab === 'overdue' ? 'active' : ''}`}
+          className={`mobile-nav-item ${visibleTab === 'overdue' ? 'active' : ''}`}
           onClick={() => {
             setCurrentTab('overdue');
             setIsMobileSidebarOpen(false);
@@ -649,6 +695,8 @@ export function App() {
           schoolConfig={schoolConfig}
           remainingBalance={activeReceipt.remainingBalance}
           totalAnnualTuition={activeReceipt.totalAnnualTuition}
+          cancellation={payments.find((p) => p.cancelsPaymentId === activeReceipt.payment.id) || null}
+          onCancelPayment={can(currentRole, 'CANCEL_RECEIPT') ? handleCancelPayment : undefined}
           onClose={() => setActiveReceipt(null)}
         />
       )}

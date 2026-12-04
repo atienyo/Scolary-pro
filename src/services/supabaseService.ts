@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { SchoolConfig, ClassFeePlan, Student, PaymentTransaction, UserRole } from '../types';
+import { SchoolConfig, ClassFeePlan, Student, PaymentTransaction, UserRole, TeamEntry } from '../types';
 
 // Résultat d'une écriture : l'erreur remonte jusqu'à l'interface au lieu d'être perdue dans la console
 export type WriteResult = { ok: true } | { ok: false; error: string };
@@ -194,6 +194,66 @@ export const supabaseService = {
       .insert({ ...payment, school_id: schoolId });
 
     if (error) return fail('Erreur ajout payment', error.message);
+    return { ok: true };
+  },
+
+  // Avis d'annulation créé par la base (numéro ANN-…, contrôle du rôle et du motif)
+  async cancelPayment(paymentId: string, reason: string): Promise<{ ok: true; payment: PaymentTransaction } | { ok: false; error: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { data, error } = await supabase.rpc('cancel_payment', { p_payment_id: paymentId, p_reason: reason });
+    if (error || !data) {
+      const message = /cancel_payment/.test(error?.message || '')
+        ? 'fonction absente : exécutez le script supabase_roles.sql dans Supabase'
+        : error?.message || 'Annulation non enregistrée.';
+      console.error('Erreur annulation de reçu:', message);
+      return { ok: false, error: message };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    const { school_id: _school, created_at: _created, ...payment } = row as PaymentTransaction & { school_id?: string; created_at?: string };
+    return { ok: true, payment: { ...payment, amount: Number(payment.amount) } };
+  },
+
+  // --- ÉQUIPE (directeur) ---
+  async listTeam(schoolId: string): Promise<{ ok: true; team: TeamEntry[] } | { ok: false; error: string }> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { data, error } = await supabase.rpc('list_school_team', { p_school: schoolId });
+    if (error) return { ok: false, error: error.message };
+    const team = ((data as Record<string, string>[]) || []).map((row) => ({
+      kind: row.kind as TeamEntry['kind'],
+      refId: row.ref_id,
+      email: row.email,
+      fullName: row.full_name || '',
+      role: row.role as UserRole,
+      since: row.since,
+    }));
+    return { ok: true, team };
+  },
+
+  async inviteMember(schoolId: string, email: string, role: UserRole): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { error } = await supabase.rpc('invite_member', { p_school: schoolId, p_email: email, p_role: role });
+    if (error) return fail('Erreur invitation', error.message);
+    return { ok: true };
+  },
+
+  async revokeInvitation(invitationId: string): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { error } = await supabase.rpc('revoke_invitation', { p_invitation: invitationId });
+    if (error) return fail('Erreur retrait invitation', error.message);
+    return { ok: true };
+  },
+
+  async updateMemberRole(schoolId: string, userId: string, role: UserRole): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { error } = await supabase.rpc('update_member_role', { p_school: schoolId, p_user: userId, p_role: role });
+    if (error) return fail('Erreur changement de rôle', error.message);
+    return { ok: true };
+  },
+
+  async removeMember(schoolId: string, userId: string): Promise<WriteResult> {
+    if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
+    const { error } = await supabase.rpc('remove_member', { p_school: schoolId, p_user: userId });
+    if (error) return fail('Erreur retrait membre', error.message);
     return { ok: true };
   }
 };

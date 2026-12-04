@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { PaymentStatusTag } from './PaymentStatusTag';
 import { 
   TrendingUp, 
   Wallet, 
@@ -558,6 +559,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <tr key={p.id}>
                       <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--primary)' }}>
                         {p.receiptNumber}
+                        <PaymentStatusTag payment={p} payments={payments} />
                       </td>
                       <td style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
                         {formatDate(p.timestamp, true)}

@@ -10,7 +10,9 @@ import {
   School,
   Download,
   Receipt,
-  Smartphone
+  Smartphone,
+  Ban,
+  AlertTriangle
 } from 'lucide-react';
 import { PaymentTransaction, SchoolConfig } from '../types';
 import { formatCurrency, formatDate, getMethodDetails } from '../utils/formatters';
@@ -24,6 +26,10 @@ interface ReceiptModalProps {
   remainingBalance: number;
   totalAnnualTuition: number;
   onClose: () => void;
+  // Avis d'annulation qui annule ce reçu, s'il existe
+  cancellation?: PaymentTransaction | null;
+  // Fourni seulement si l'utilisateur a le droit d'annuler (directeur, économe)
+  onCancelPayment?: (payment: PaymentTransaction, reason: string) => Promise<boolean>;
 }
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({
@@ -32,7 +38,26 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   remainingBalance,
   totalAnnualTuition,
   onClose,
+  cancellation,
+  onCancelPayment,
 }) => {
+  const isCancellationNotice = Boolean(payment.cancelsPaymentId);
+  const isCancelled = Boolean(cancellation);
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
+  const canCancel = Boolean(onCancelPayment) && !isCancellationNotice && !isCancelled;
+
+  const handleConfirmCancel = async () => {
+    if (!onCancelPayment || cancelReason.trim().length < 5) return;
+    setIsCancelling(true);
+    const ok = await onCancelPayment(payment, cancelReason.trim());
+    setIsCancelling(false);
+    if (ok) {
+      setShowCancelForm(false);
+      setCancelReason('');
+    }
+  };
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [receiptFormat, setReceiptFormat] = useState<'A5' | 'POS_80MM'>('A5');
@@ -73,7 +98,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         payment,
         schoolConfig,
         remainingBalance,
-        totalAnnualTuition
+        totalAnnualTuition,
+        cancellation
       );
     } catch (err) {
       console.error('Erreur génération PDF:', err);
@@ -110,9 +136,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           gap: '0.6rem'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <CheckCircle2 size={20} color="#10b981" />
+            {isCancellationNotice || isCancelled
+              ? <Ban size={20} color="#dc2626" />
+              : <CheckCircle2 size={20} color="#10b981" />}
             <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>
-              Quittance N° {payment.receiptNumber}
+              {isCancellationNotice ? 'Avis d\'annulation' : 'Quittance'} N° {payment.receiptNumber}
             </span>
           </div>
 
@@ -193,8 +221,21 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <span>WhatsApp</span>
             </button>
 
+            {canCancel && (
+              <button
+                onClick={() => setShowCancelForm((v) => !v)}
+                className="btn btn-secondary"
+                style={{ padding: '0.4rem 0.75rem', fontSize: '0.78rem', background: '#fef2f2', borderColor: '#fecaca', color: '#b91c1c', fontWeight: 700 }}
+                title="Annuler ce reçu par un avis d'annulation"
+              >
+                <Ban size={14} />
+                <span>Annuler</span>
+              </button>
+            )}
+
             <button
               onClick={onClose}
+              aria-label="Fermer"
               style={{
                 width: '30px',
                 height: '30px',
@@ -213,6 +254,60 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </div>
 
+        {(isCancelled || isCancellationNotice) && (
+          <div className="no-print" role="status" style={{ background: '#fef2f2', borderBottom: '1px solid #fecaca', color: '#991b1b', padding: '0.75rem 1.25rem', fontSize: '0.82rem', lineHeight: 1.45 }}>
+            {isCancellationNotice ? (
+              <>
+                <strong>Avis d'annulation</strong> du reçu <strong>{payment.reference}</strong>.
+                Motif : {payment.cancelReason || payment.notes || 'non précisé'}.
+              </>
+            ) : (
+              <>
+                <strong>Reçu annulé</strong> le {formatDate(cancellation!.timestamp, true)} par {cancellation!.cashierName} (avis <strong>{cancellation!.receiptNumber}</strong>).
+                Motif : {cancellation!.cancelReason || 'non précisé'}. Ce montant ne compte plus dans le solde de l'élève.
+              </>
+            )}
+          </div>
+        )}
+
+        {showCancelForm && canCancel && (
+          <div className="no-print" style={{ background: '#fff7ed', borderBottom: '1px solid #fed7aa', padding: '1rem 1.25rem', display: 'grid', gap: '0.6rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', color: '#9a3412', fontSize: '0.82rem', lineHeight: 1.45 }}>
+              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+              <span>
+                Le reçu <strong>{payment.receiptNumber}</strong> ({formatCurrency(payment.amount, schoolConfig.currency)}) sera annulé
+                par un avis d'annulation numéroté. Le reçu reste dans l'historique avec la mention ANNULÉ.
+                Cette opération ne peut pas être défaite.
+              </span>
+            </div>
+            <label htmlFor="cancel-reason" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#7c2d12' }}>
+              Motif de l'annulation (obligatoire)
+            </label>
+            <textarea
+              id="cancel-reason"
+              className="form-input"
+              rows={2}
+              maxLength={500}
+              placeholder="Ex : erreur de montant, mauvais élève, chèque rejeté…"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+            />
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+              <button className="btn btn-outline" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }} onClick={() => setShowCancelForm(false)}>
+                Retour
+              </button>
+              <button
+                className="btn btn-danger"
+                style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}
+                disabled={isCancelling || cancelReason.trim().length < 5}
+                onClick={handleConfirmCancel}
+              >
+                <Ban size={14} /> {isCancelling ? 'Annulation…' : 'Confirmer l\'annulation'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Printable Receipt Body */}
         {receiptFormat === 'A5' ? (
           /* STANDARD A5 FORMAT */
@@ -224,8 +319,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               top: '48%',
               left: '50%',
               transform: 'translate(-50%, -50%) rotate(-25deg)',
-              border: '4px dashed rgba(16, 185, 129, 0.18)',
-              color: 'rgba(16, 185, 129, 0.18)',
+              border: isCancelled || isCancellationNotice ? '4px dashed rgba(220, 38, 38, 0.25)' : '4px dashed rgba(16, 185, 129, 0.18)',
+              color: isCancelled || isCancellationNotice ? 'rgba(220, 38, 38, 0.25)' : 'rgba(16, 185, 129, 0.18)',
               fontSize: '3.5rem',
               fontWeight: 900,
               padding: '0.4rem 2rem',
@@ -235,7 +330,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               textTransform: 'uppercase',
               zIndex: 1
             }}>
-              ACQUITTÉ
+              {isCancellationNotice ? 'ANNULATION' : isCancelled ? 'ANNULÉ' : 'ACQUITTÉ'}
             </div>
 
             {/* Header of the School */}
@@ -308,7 +403,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             }}>
               <div>
                 <div style={{ fontSize: '0.7rem', textTransform: 'uppercase', fontWeight: 700, color: '#64748b' }}>
-                  DOCUMENT DE CAISSE OFFICIEL
+                  {isCancellationNotice ? 'AVIS D\'ANNULATION DE REÇU' : 'DOCUMENT DE CAISSE OFFICIEL'}
                 </div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#0f172a', fontFamily: 'var(--font-mono)' }}>
                   {payment.receiptNumber}
@@ -373,7 +468,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 <tbody>
                   <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
                     <td style={{ padding: '0.85rem' }}>
-                      <strong>Versement Scolarité</strong>
+                      <strong>{isCancellationNotice ? 'Annulation de versement' : 'Versement Scolarité'}</strong>
                       <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{payment.notes || 'Règlement régulier sous quittance certifiée'}</div>
                     </td>
                     <td style={{ padding: '0.85rem' }}>
@@ -419,7 +514,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               </div>
 
               <div style={{ borderLeft: '1px solid #e2e8f0', borderRight: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.7rem', color: '#059669', textTransform: 'uppercase', fontWeight: 700 }}>Versé ce jour</div>
+                <div style={{ fontSize: '0.7rem', color: '#059669', textTransform: 'uppercase', fontWeight: 700 }}>{isCancellationNotice ? 'Montant annulé' : 'Versé ce jour'}</div>
                 <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#059669' }}>
                   {formatCurrency(payment.amount, schoolConfig.currency)}
                 </div>
@@ -498,7 +593,10 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             </div>
 
             <div style={{ borderTop: '1px dashed #000', borderBottom: '1px dashed #000', padding: '0.4rem 0', margin: '0.5rem 0', textAlign: 'center' }}>
-              <div style={{ fontWeight: 900, fontSize: '0.9rem' }}>TICKET DE CAISSE N° {payment.receiptNumber}</div>
+              <div style={{ fontWeight: 900, fontSize: '0.9rem' }}>{isCancellationNotice ? 'AVIS D\'ANNULATION' : 'TICKET DE CAISSE'} N° {payment.receiptNumber}</div>
+              {(isCancelled || isCancellationNotice) && (
+                <div style={{ fontWeight: 900, fontSize: '0.85rem' }}>*** {isCancellationNotice ? `ANNULE LE REÇU ${payment.reference || ''}` : `ANNULÉ PAR ${cancellation!.receiptNumber}`} ***</div>
+              )}
               <div style={{ fontSize: '0.7rem' }}>{formatDate(payment.timestamp, true)}</div>
             </div>
 

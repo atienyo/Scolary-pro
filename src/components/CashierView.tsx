@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { PaymentStatusTag } from './PaymentStatusTag';
 import confetti from 'canvas-confetti';
 import { 
   Search, 
@@ -1814,6 +1815,7 @@ export const CashierView: React.FC<CashierViewProps> = ({
                         <tr key={p.id}>
                           <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--primary)' }}>
                             {p.receiptNumber}
+                            <PaymentStatusTag payment={p} payments={payments} />
                           </td>
                           <td>
                             <div style={{ fontWeight: 800, color: '#0f172a' }}>{p.studentName}</div>

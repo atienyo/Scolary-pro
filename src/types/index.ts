@@ -101,6 +101,19 @@ export interface PaymentTransaction {
   installmentTarget: string; // e.g. "Tranche 1", "Inscription", "Global"
   cashGiven?: number;
   cashReturned?: number;
+  // Avis d'annulation : montant négatif, il référence le reçu annulé (voir supabase_roles.sql)
+  cancelsPaymentId?: string | null;
+  cancelReason?: string | null;
+}
+
+// Membre de l'équipe ou invitation en attente (RPC list_school_team)
+export interface TeamEntry {
+  kind: 'MEMBER' | 'INVITATION';
+  refId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  since: string;
 }
 
 export interface InstallmentStatusItem {
