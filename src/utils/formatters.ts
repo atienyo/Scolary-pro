@@ -1,24 +1,5 @@
-import { Currency, PaymentMethod, PaymentStatus, Student, ClassFeePlan, PaymentTransaction, StudentFinancialSummary, OptionalFeeAmounts } from '../types';
-
-// Tarifs annuels des frais optionnels quand l'école n'a rien configuré
-export const DEFAULT_OPTIONAL_FEES: OptionalFeeAmounts = {
-  uniform: 25000,
-  canteen: 90000,
-  transport: 75000,
-};
-
-// Tarifs de l'école, complétés par les valeurs par défaut (une valeur invalide reprend le défaut)
-export function resolveOptionalFees(amounts?: Partial<OptionalFeeAmounts> | null): OptionalFeeAmounts {
-  const pick = (value: unknown, fallback: number) => {
-    const n = Number(value);
-    return Number.isFinite(n) && n >= 0 ? n : fallback;
-  };
-  return {
-    uniform: pick(amounts?.uniform, DEFAULT_OPTIONAL_FEES.uniform),
-    canteen: pick(amounts?.canteen, DEFAULT_OPTIONAL_FEES.canteen),
-    transport: pick(amounts?.transport, DEFAULT_OPTIONAL_FEES.transport),
-  };
-}
+import { Currency, PaymentMethod, PaymentStatus, Student, ClassFeePlan, PaymentTransaction, StudentFinancialSummary } from '../types';
+import { getLevelInfo, getOptionalFeeAmounts } from './levels';
 
 export function formatCurrency(amount: number, currency: Currency = 'XOF'): string {
   const rounded = Math.round(amount);
@@ -55,6 +36,10 @@ export function normalizeClassName(name: string | undefined | null): string {
   n = n.replace(/seconde/g, '2nde');
   n = n.replace(/premiere/g, '1ere');
   n = n.replace(/terminale/g, 'tle');
+  // Maternelle : « Petite section » → ps, « Moyenne section » → ms, « Grande section » → gs
+  n = n.replace(/petitesection/g, 'ps');
+  n = n.replace(/moyennesection/g, 'ms');
+  n = n.replace(/grandesection/g, 'gs');
   
   // Normalize 5e -> 5eme, 6e -> 6eme, etc.
   n = n.replace(/^5e([^m]|$)/, '5eme$1');
@@ -246,10 +231,9 @@ export function calculateStudentFinancials(
   student: Student,
   feePlans: ClassFeePlan[],
   payments: PaymentTransaction[],
-  currentDateStr?: string,
-  optionalFeeAmounts?: OptionalFeeAmounts
+  currentDateStr?: string
 ): StudentFinancialSummary {
-  const defaultTotal = student.level === 'LYCEE' ? 450000 : 350000;
+  const defaultTotal = getLevelInfo(student.level).defaultTuition;
   const sNorm = normalizeClassName(student.className);
   
   // Robust matching: by classId, exact normalized className, substring/prefix match, level, or first plan
@@ -285,8 +269,8 @@ export function calculateStudentFinancials(
   // Calculate total base due
   let totalDue = (Number(plan.totalTuition) || defaultTotal) * (1 - discountRate);
 
-  // Frais optionnels (tarifs de l'école, sinon DEFAULT_OPTIONAL_FEES)
-  const feeAmounts = resolveOptionalFees(optionalFeeAmounts);
+  // Frais annexes : montants définis par l'école pour la classe (sinon valeurs par défaut)
+  const feeAmounts = getOptionalFeeAmounts(plan);
   if (student.optionalFees?.uniform) totalDue += feeAmounts.uniform;
   if (student.optionalFees?.canteen) totalDue += feeAmounts.canteen;
   if (student.optionalFees?.transport) totalDue += feeAmounts.transport;

@@ -19,7 +19,7 @@ npx vercel dev    # Vite + the /api serverless functions (needed to exercise Mon
 
 There is no test framework and there are no tests.
 
-Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_cachet_frais.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling.
+Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling.
 
 ## Architecture
 
@@ -44,11 +44,14 @@ The TypeScript interfaces in `src/types/index.ts` map **1:1 to Postgres columns 
 This function holds the core business logic. The dashboard, overdue view, sidebar badges, cashier, receipts and CSV exports all use it, so a change here affects every screen. Its main rules:
 - **Plan matching fallback chain:** exact `classId`, then normalized class name (`normalizeClassName` handles "5ème", "5e", "Cinquième" and similar), then a fuzzy prefix/substring match, then the same `level`, then the first plan, then a hardcoded default plan.
 - **Discount:** `discountPercentage` applies to the tuition and to each installment.
-- **Optional fees:** amounts come from `schoolConfig.optionalFeeAmounts` (set in Settings), falling back to `DEFAULT_OPTIONAL_FEES` (uniform 25 000, canteen 90 000, transport 75 000) via `resolveOptionalFees`. Every caller passes `schoolConfig.optionalFeeAmounts` as the 5th argument. They are added to `totalDue` but not to any installment.
+- **Optional fees:** amounts come from the matched plan's `optionalFeeAmounts` (JSONB column on `fee_plans`, edited in `FeeSettingsView`), falling back to uniform 25 000, canteen 90 000 and transport 75 000 (`getOptionalFeeAmounts` in `src/utils/levels.ts`). They are added to `totalDue` but not to any installment.
 - **Payment allocation:** payments are spread FIFO across installments in plan order. `installmentTarget` on a payment is only a label and does not affect allocation.
 - **Status thresholds:** an installment is overdue from its due date onward. More than 7 days overdue is `CRITICAL`, 1 to 7 days is `LATE`. "Due soon" means 0 to 3 days before the due date.
 - **Reference date:** `getEffectiveReferenceDate` moves "today" into the fee-plan year when the system clock is earlier than every installment due date.
 - **Date parsing:** `parseSafeDate` accepts ISO, DD/MM/YYYY, 2-digit years and similar formats. Use it instead of `new Date(str)` for user-entered dates.
+
+### School levels
+`SchoolLevel` is `MATERNELLE`, `PRIMAIRE`, `COLLEGE` or `LYCEE`. Labels, ranges, colours and the default tuition for a new class live in `SCHOOL_LEVELS` (`src/utils/levels.ts`). Use `getLevelLabel` / `getLevelInfo` instead of comparing with `'COLLEGE'`. `normalizeClassName` also maps « Petite / Moyenne / Grande section » to `ps` / `ms` / `gs`.
 
 ### Outputs
 Receipts, exports and messages are all generated in the browser:
@@ -77,4 +80,4 @@ IDs are built in the browser: `pay-<uuid>`, `std-<uuid>`, `MAT-…`, and `inst-�
 - `scratch/` (gitignored): one-off Node `.cjs` scripts that **wipe all Supabase data** and reset `school_config`. They are destructive, so don't run them without being asked.
 - `.agents/mcp_config.json` (gitignored): Supabase MCP server config.
 - `izisaas mobile money skills/`: reference docs and example adapters for Stripe, Moneroo, Bictorys and PayTech. It is not part of the build. Moneroo is implemented in `api/`. For another provider, reuse the pattern in `api/_lib/onlinePayments.ts`.
-- `supabase_cachet_frais.sql` adds the `school_config` columns `"stampUrl"` (stamp image printed on receipts) and `"optionalFeeAmounts"` (JSONB). Run it after `supabase_multi_ecoles.sql`. Until it is run, `saveSchoolConfig` saves the other fields and reports that these two were not saved.
+- `supabase_cachet.sql` adds the `school_config` column `"stampUrl"` (stamp image printed on receipts and in the PDF). Run it after `supabase_multi_ecoles.sql`. Until it is run, `saveSchoolConfig` saves the other fields and reports that the stamp was not saved.

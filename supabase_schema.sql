@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS school_config (
   "stampText" TEXT,
   "logoUrl" TEXT,
   "stampUrl" TEXT,
-  "optionalFeeAmounts" JSONB,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -33,6 +32,7 @@ CREATE TABLE IF NOT EXISTS fee_plans (
   level TEXT NOT NULL,
   "totalTuition" NUMERIC NOT NULL DEFAULT 0,
   installments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  "optionalFeeAmounts" JSONB,                        -- tenue / cantine / transport (FCFA) ; NULL = montants par défaut
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

@@ -66,18 +66,17 @@ export const supabaseService = {
       .upsert({ ...config, id: schoolId, school_id: schoolId }, { onConflict: 'id' });
 
     if (error) {
-      // Base pas encore migrée (supabase_cachet_frais.sql) : on enregistre le reste et on le signale
-      const missingColumn = /stampUrl|optionalFeeAmounts/.test(error.message);
-      if (missingColumn) {
-        const { stampUrl: _stamp, optionalFeeAmounts: _fees, ...legacyConfig } = config;
+      // Base pas encore migrée (supabase_cachet.sql) : on enregistre le reste et on le signale
+      if (/stampUrl/.test(error.message)) {
+        const { stampUrl: _stamp, ...legacyConfig } = config;
         const retry = await supabase
           .from('school_config')
           .upsert({ ...legacyConfig, id: schoolId, school_id: schoolId }, { onConflict: 'id' });
         if (!retry.error) {
-          if (!config.stampUrl && !config.optionalFeeAmounts) return { ok: true };
+          if (!config.stampUrl) return { ok: true };
           return fail(
-            'Cachet et tarifs des frais optionnels non enregistrés',
-            'cachet et tarifs des frais optionnels non enregistrés : exécutez le script supabase_cachet_frais.sql dans Supabase'
+            'Cachet non enregistré',
+            'cachet non enregistré : exécutez le script supabase_cachet.sql dans Supabase'
           );
         }
       }

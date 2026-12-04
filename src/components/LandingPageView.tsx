@@ -279,7 +279,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
 
               {/* Subtitle */}
               <p className="hero-subtitle">
-                Guichet caisse ultra-rapide (Espèces & Mobile Money Wave/Orange/MTN), émission instantanée de reçus certifiés avec QR Code, suivi automatique des impayés et arrêté de caisse infalsifiable pour Collèges et Lycées.
+                Guichet caisse ultra-rapide (Espèces & Mobile Money Wave/Orange/MTN), émission instantanée de reçus certifiés avec QR Code, suivi automatique des impayés et arrêté de caisse infalsifiable pour les écoles, de la maternelle au lycée.
               </p>
 
               {/* Call to Actions (CTAs) */}
@@ -363,7 +363,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
           <div className="metrics-grid">
             <div>
               <div className="metric-number">+150</div>
-              <div className="metric-label">Collèges & Lycées partenaires</div>
+              <div className="metric-label">Écoles partenaires</div>
             </div>
             <div>
               <div className="metric-number">+45 000</div>
@@ -390,7 +390,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             <span className="section-tag">Fonctionnalités Clés</span>
             <h2 className="section-title">Tout ce dont votre établissement a besoin pour réussir</h2>
             <p className="section-desc">
-              Une plateforme pensée spécialement pour les réalités administratives et financières des collèges et lycées africains.
+              Une plateforme pensée spécialement pour les réalités administratives et financières des écoles africaines, de la maternelle au lycée.
             </p>
           </div>
 
@@ -682,7 +682,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 Configurez vos grilles
               </h3>
               <p style={{ fontSize: '0.875rem', color: '#94a3b8', lineHeight: 1.6 }}>
-                Définissez vos classes (Collège, Lycée) et les tranches de paiement (Inscription, Tranche 1, Tranche 2, Tranche 3).
+                Définissez vos classes (Maternelle, Primaire, Collège, Lycée) et les tranches de paiement (Inscription, Tranche 1, Tranche 2, Tranche 3).
               </p>
             </div>
 
@@ -869,7 +869,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             {/* Plan 1 */}
             <div className="pricing-card">
               <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ffffff' }}>Starter Établissement</h3>
-              <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '4px' }}>Pour les petites écoles et collèges débutants</p>
+              <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '4px' }}>Pour les petites écoles qui démarrent</p>
               
               <div className="pricing-price">
                 45 000 <span style={{ fontSize: '0.9rem', color: '#94a3b8', fontWeight: 500 }}>FCFA / mois</span>
@@ -906,8 +906,8 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
             {/* Plan 2 (Popular) */}
             <div className="pricing-card pricing-card-popular">
               <div className="pricing-popular-tag">Le Plus Choisi ⭐</div>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ffffff' }}>Pro Collège & Lycée</h3>
-              <p style={{ fontSize: '0.85rem', color: '#c7d2fe', marginTop: '4px' }}>Pour les collèges et lycées en pleine activité</p>
+              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ffffff' }}>Pro Établissement</h3>
+              <p style={{ fontSize: '0.85rem', color: '#c7d2fe', marginTop: '4px' }}>Pour les établissements en pleine activité</p>
               
               <div className="pricing-price" style={{ color: '#60a5fa' }}>
                 85 000 <span style={{ fontSize: '0.9rem', color: '#c7d2fe', fontWeight: 500 }}>FCFA / mois</span>
@@ -1037,7 +1037,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
               Prêt à moderniser la gestion financière de votre établissement ?
             </h2>
             <p style={{ fontSize: '1.05rem', color: '#cbd5e1', maxWidth: '640px', margin: '0 auto 2.25rem', lineHeight: 1.6 }}>
-              Rejoignez plus de 150 collèges et lycées qui ont automatisé leurs encaissements scolaires et éliminé les impayés.
+              Rejoignez plus de 150 écoles qui ont automatisé leurs encaissements scolaires et éliminé les impayés.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', justifyContent: 'center', alignItems: 'center' }}>
@@ -1078,7 +1078,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 </div>
               </div>
               <p style={{ fontSize: '0.875rem', color: '#94a3b8', lineHeight: 1.6, maxWidth: '320px', marginBottom: '1.25rem' }}>
-                Plateforme SaaS de référence pour la gestion des frais scolaires, l'encaissement et le suivi des impayés dans les Collèges et Lycées en Afrique.
+                Plateforme SaaS de référence pour la gestion des frais scolaires, l'encaissement et le suivi des impayés dans les écoles en Afrique, de la maternelle au lycée.
               </p>
               <div style={{ display: 'flex', gap: '0.5rem', color: '#60a5fa', fontSize: '0.8rem', fontWeight: 600 }}>
                 <span>Abidjan, Côte d'Ivoire & Afrique de l'Ouest</span>

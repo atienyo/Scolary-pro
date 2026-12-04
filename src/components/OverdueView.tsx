@@ -95,7 +95,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
   // Calculate full financials for all students using asOfDate
   const allStudentsFinancials = useMemo(() => {
     return students.map((student) => {
-      const fin = calculateStudentFinancials(student, feePlans, payments, asOfDate, schoolConfig.optionalFeeAmounts);
+      const fin = calculateStudentFinancials(student, feePlans, payments, asOfDate);
       const overdueInstallments = fin.installmentsStatus.filter((i) => i.isOverdue);
       const unpaidInstallments = fin.installmentsStatus.filter((i) => !i.isSettled);
       const dueSoonInstallments = fin.installmentsStatus.filter((i) => i.isDueSoon && !i.isOverdue);
@@ -121,7 +121,7 @@ export const OverdueView: React.FC<OverdueViewProps> = ({
         isUnpaid,
       };
     });
-  }, [students, feePlans, payments, asOfDate, schoolConfig.optionalFeeAmounts]);
+  }, [students, feePlans, payments, asOfDate]);
 
   // Summary counts for filter badges
   const summaryCounts = useMemo(() => {

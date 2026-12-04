@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ClassFeePlan, SchoolConfig, SchoolLevel, InstallmentDef } from '../types';
 import { formatCurrency, formatDate } from '../utils/formatters';
+import { SCHOOL_LEVELS, getLevelInfo, getLevelLabel, getOptionalFeeAmounts, currentAcademicStartYear } from '../utils/levels';
 
 interface FeeSettingsViewProps {
   feePlans: ClassFeePlan[];
@@ -90,6 +91,20 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
     onUpdateFeePlans(updatedPlans);
   };
 
+  // Montant d'un frais annexe (tenue, cantine, transport) pour la classe sélectionnée
+  const handleUpdateOptionalFee = (field: 'uniform' | 'canteen' | 'transport', value: string) => {
+    if (!currentPlan) return;
+    const amount = Math.max(0, Math.round(Number(value) || 0));
+    const updatedPlans = plans.map((p) => {
+      if (p.classId === currentPlan.classId) {
+        return { ...p, optionalFeeAmounts: { ...getOptionalFeeAmounts(p), [field]: amount } };
+      }
+      return p;
+    });
+    setPlans(updatedPlans);
+    onUpdateFeePlans(updatedPlans);
+  };
+
   // Add a new installment to the current plan
   const handleAddInstallment = () => {
     if (!currentPlan) return;
@@ -156,12 +171,13 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
   // Duplicate current fee plan to all classes of the same level
   const handleApplyToAllSameLevel = () => {
     if (!currentPlan) return;
-    if (window.confirm(`Voulez-vous répliquer les montants et échéances de "${currentPlan.className}" à TOUTES les classes de niveau ${currentPlan.level === 'COLLEGE' ? 'Collège' : 'Lycée'} ?`)) {
+    if (window.confirm(`Voulez-vous répliquer les montants, échéances et frais annexes de "${currentPlan.className}" à TOUTES les classes de niveau ${getLevelLabel(currentPlan.level)} ?`)) {
       const updatedPlans = plans.map((p) => {
         if (p.level === currentPlan.level) {
           return {
             ...p,
             totalTuition: currentPlan.totalTuition,
+            optionalFeeAmounts: currentPlan.optionalFeeAmounts,
             installments: currentPlan.installments.map((inst) => ({ ...inst, id: `inst-${p.classId}-${Math.random().toString().slice(2, 6)}` })),
           };
         }
@@ -170,7 +186,7 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
 
       setPlans(updatedPlans);
       onUpdateFeePlans(updatedPlans);
-      setSavedSuccess(`Grille appliquée à toutes les classes du ${currentPlan.level === 'COLLEGE' ? 'Collège' : 'Lycée'} avec succès !`);
+      setSavedSuccess(`Grille appliquée à toutes les classes du niveau ${getLevelLabel(currentPlan.level)} avec succès !`);
       setTimeout(() => setSavedSuccess(null), 3500);
     }
   };
@@ -181,16 +197,22 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
     if (!newClassName.trim()) return;
 
     const newClassId = `cls-${Date.now()}`;
+    // Scolarité proposée selon le cycle, répartie en 4 tranches sur l'année scolaire en cours
+    const tuition = getLevelInfo(newClassLevel).defaultTuition;
+    const y = currentAcademicStartYear();
+    const inscription = Math.round(tuition * 0.2);
+    const tranche1 = Math.round(tuition * 0.35);
+    const tranche2 = Math.round(tuition * 0.25);
     const newClass: ClassFeePlan = {
       classId: newClassId,
       className: newClassName.trim(),
       level: newClassLevel,
-      totalTuition: newClassLevel === 'COLLEGE' ? 340000 : 430000,
+      totalTuition: tuition,
       installments: [
-        { id: `inst-1-${newClassId}`, title: 'Inscription & Dossier', amount: 60000, dueDate: '2024-09-15', mandatory: true },
-        { id: `inst-2-${newClassId}`, title: '1ère Tranche', amount: 120000, dueDate: '2024-10-15', mandatory: true },
-        { id: `inst-3-${newClassId}`, title: '2ème Tranche', amount: 90000, dueDate: '2025-01-15', mandatory: true },
-        { id: `inst-4-${newClassId}`, title: '3ème Tranche (Solde)', amount: 70000, dueDate: '2025-04-15', mandatory: true },
+        { id: `inst-1-${newClassId}`, title: 'Inscription & Dossier', amount: inscription, dueDate: `${y}-09-15`, mandatory: true },
+        { id: `inst-2-${newClassId}`, title: '1ère Tranche', amount: tranche1, dueDate: `${y}-10-15`, mandatory: true },
+        { id: `inst-3-${newClassId}`, title: '2ème Tranche', amount: tranche2, dueDate: `${y + 1}-01-15`, mandatory: true },
+        { id: `inst-4-${newClassId}`, title: '3ème Tranche (Solde)', amount: tuition - inscription - tranche1 - tranche2, dueDate: `${y + 1}-04-15`, mandatory: true },
       ]
     };
 
@@ -325,8 +347,8 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
                     <div>
                       <div style={{ fontSize: '0.9rem' }}>{plan.className}</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem' }}>
-                        {plan.level === 'COLLEGE' ? <Building size={12} /> : <GraduationCap size={12} />}
-                        <span>{plan.level === 'COLLEGE' ? 'Collège' : 'Lycée'} • {plan.installments.length} tranches</span>
+                        {plan.level === 'LYCEE' ? <GraduationCap size={12} /> : <Building size={12} />}
+                        <span>{getLevelLabel(plan.level)} • {plan.installments.length} tranches</span>
                       </div>
                     </div>
 
@@ -405,8 +427,9 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
                       className="form-select"
                       style={{ fontWeight: 700 }}
                     >
-                      <option value="COLLEGE">Collège (6ème - 3ème)</option>
-                      <option value="LYCEE">Lycée (2nde - Tle)</option>
+                      {SCHOOL_LEVELS.map((l) => (
+                        <option key={l.value} value={l.value}>{l.label} ({l.range})</option>
+                      ))}
                     </select>
                   </div>
 
@@ -536,6 +559,35 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
                   ))}
                 </div>
 
+                {/* Frais annexes facultatifs de la classe */}
+                <div style={{ marginTop: '1.75rem' }}>
+                  <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a' }}>
+                    Frais annexes (facultatifs)
+                  </h3>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.85rem' }}>
+                    Ajoutés au total dû des élèves de {currentPlan.className} qui ont choisi l'option à l'inscription. Mettez 0 si l'école ne propose pas le service.
+                  </p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
+                    {([
+                      { key: 'uniform', label: 'Tenue & uniforme' },
+                      { key: 'canteen', label: 'Cantine / demi-pension' },
+                      { key: 'transport', label: 'Transport scolaire' },
+                    ] as const).map(({ key, label }) => (
+                      <div key={key} className="form-group" style={{ margin: 0 }}>
+                        <label className="form-label">{label} ({schoolConfig.currency === 'XOF' ? 'FCFA' : schoolConfig.currency})</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={getOptionalFeeAmounts(currentPlan)[key]}
+                          onChange={(e) => handleUpdateOptionalFee(key, e.target.value)}
+                          className="form-input"
+                          style={{ fontWeight: 700 }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Bottom Card Actions */}
                 <div style={{
                   marginTop: '1.75rem',
@@ -588,7 +640,7 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
                 <input
                   type="text"
                   required
-                  placeholder="Ex: 1ère C, 6ème C, Terminale A2..."
+                  placeholder={`Ex : ${getLevelInfo(newClassLevel).examples}`}
                   value={newClassName}
                   onChange={(e) => setNewClassName(e.target.value)}
                   className="form-input"
@@ -603,8 +655,9 @@ export const FeeSettingsView: React.FC<FeeSettingsViewProps> = ({
                   onChange={(e) => setNewClassLevel(e.target.value as SchoolLevel)}
                   className="form-select"
                 >
-                  <option value="COLLEGE">Collège (6ème à 3ème)</option>
-                  <option value="LYCEE">Lycée (2nde à Terminale)</option>
+                  {SCHOOL_LEVELS.map((l) => (
+                    <option key={l.value} value={l.value}>{l.label} ({l.range})</option>
+                  ))}
                 </select>
               </div>
 

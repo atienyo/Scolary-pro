@@ -253,7 +253,7 @@ export function App() {
     let overdue = 0;
     let critical = 0;
     students.forEach((s) => {
-      const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+      const fin = calculateStudentFinancials(s, feePlans, payments);
       if (fin.hasCriticalOverdue || fin.status === 'CRITICAL' || (fin.daysLate > 7 && fin.remainingBalance > 0)) {
         critical++;
       }
@@ -262,7 +262,7 @@ export function App() {
       }
     });
     return { overdueCount: overdue, criticalCount: critical };
-  }, [students, feePlans, payments, schoolConfig.optionalFeeAmounts]);
+  }, [students, feePlans, payments]);
 
   // Active cashier title
   const activeCashierName = useMemo(() => {
@@ -386,7 +386,7 @@ export function App() {
 
   const handleViewReceipt = (payment: PaymentTransaction, remaining?: number, total?: number) => {
     const student = students.find((s) => s.id === payment.studentId);
-    const fin = student ? calculateStudentFinancials(student, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts) : null;
+    const fin = student ? calculateStudentFinancials(student, feePlans, payments) : null;
     setActiveReceipt({
       payment,
       remainingBalance: remaining !== undefined ? remaining : (fin?.remainingBalance || 0),

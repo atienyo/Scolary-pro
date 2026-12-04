@@ -21,7 +21,6 @@ import {
 import { SchoolConfig, Currency } from '../types';
 import { initialSchoolConfig } from '../data/mockData';
 import { storageService } from '../services/storageService';
-import { resolveOptionalFees } from '../utils/formatters';
 
 interface SchoolSettingsViewProps {
   schoolConfig: SchoolConfig;
@@ -42,7 +41,6 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
     setFormData(schoolConfig);
   }, [schoolConfig]);
 
-  const feeAmounts = resolveOptionalFees(formData.optionalFeeAmounts);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -392,54 +390,7 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
             </div>
           </div>
 
-          {/* Section 5: Tarifs des frais optionnels */}
-          <div style={{ marginBottom: '2rem' }}>
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              paddingBottom: '0.75rem',
-              borderBottom: '1.5px solid var(--border-subtle)',
-              marginBottom: '1.25rem'
-            }}>
-              <Coins size={18} color="#f97316" />
-              <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                5. Tarifs Annuels des Frais Optionnels
-              </h3>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem' }}>
-              {([
-                { key: 'uniform', label: 'Tenue & Uniforme scolaire' },
-                { key: 'canteen', label: 'Demi-pension / Cantine' },
-                { key: 'transport', label: 'Transport scolaire' },
-              ] as const).map(({ key, label }) => (
-                <div key={key} className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label">{label} ({formData.currency === 'XOF' ? 'FCFA' : formData.currency})</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={feeAmounts[key]}
-                    onChange={(e) => {
-                      const value = Math.max(0, Number(e.target.value) || 0);
-                      setFormData((prev) => ({
-                        ...prev,
-                        optionalFeeAmounts: { ...resolveOptionalFees(prev.optionalFeeAmounts), [key]: value }
-                      }));
-                    }}
-                    className="form-input"
-                    style={{ fontWeight: 700, fontFamily: 'var(--font-mono)' }}
-                  />
-                </div>
-              ))}
-            </div>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.5rem', display: 'block' }}>
-              Ces montants s'ajoutent au total dû des élèves inscrits à l'option. Un changement s'applique aussitôt à tous les élèves concernés (soldes, impayés, reçus).
-            </span>
-          </div>
-
-          {/* Section 6: Identité Visuelle & Stockage Cloud (Supabase Storage) */}
+          {/* Section 5: Identité Visuelle & Stockage Cloud (Supabase Storage) */}
           <div style={{ marginBottom: '2rem' }}>
             <div style={{
               display: 'flex',
@@ -451,7 +402,7 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
             }}>
               <Sparkles size={18} color="#f59e0b" />
               <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                6. Identité Visuelle & Fichiers Cloud (Supabase Storage)
+                5. Identité Visuelle & Fichiers Cloud (Supabase Storage)
               </h3>
             </div>
 

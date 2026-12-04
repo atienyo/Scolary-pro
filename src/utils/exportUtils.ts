@@ -1,5 +1,6 @@
 import { PaymentTransaction, Student, ClassFeePlan, SchoolConfig } from '../types';
 import { calculateStudentFinancials, formatCurrency, formatPaymentMethod } from './formatters';
+import { getLevelLabel } from './levels';
 
 function downloadCSV(csvContent: string, fileName: string) {
   // UTF-8 BOM so Excel opens accents (é, è, à) properly
@@ -101,7 +102,7 @@ export const exportUtils = {
     ];
 
     const rows = students.map((s) => {
-      const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+      const fin = calculateStudentFinancials(s, feePlans, payments);
       const statusLabel = 
         fin.status === 'UP_TO_DATE' ? 'À jour' :
         fin.status === 'LATE' ? 'En retard' :
@@ -112,7 +113,7 @@ export const exportUtils = {
         `"${s.lastName.replace(/"/g, '""')}"`,
         `"${s.firstName.replace(/"/g, '""')}"`,
         `"${s.className}"`,
-        `"${s.level}"`,
+        `"${getLevelLabel(s.level)}"`,
         `"${s.guardianName.replace(/"/g, '""')}"`,
         `"${s.guardianPhone}"`,
         fin.totalDue,
@@ -152,7 +153,7 @@ export const exportUtils = {
     ];
 
     const rows = overdueStudents.map((s) => {
-      const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+      const fin = calculateStudentFinancials(s, feePlans, payments);
       return [
         `"${s.matricule}"`,
         `"${s.lastName} ${s.firstName}"`,

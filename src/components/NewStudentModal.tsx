@@ -16,7 +16,8 @@ import {
   Edit3
 } from 'lucide-react';
 import { Student, ClassFeePlan, SchoolConfig } from '../types';
-import { formatCurrency, resolveOptionalFees } from '../utils/formatters';
+import { getLevelLabel, getOptionalFeeAmounts } from '../utils/levels';
+import { formatCurrency } from '../utils/formatters';
 import { storageService } from '../services/storageService';
 
 interface NewStudentModalProps {
@@ -70,18 +71,20 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
     }
   }, [discountType]);
 
-  // Tarifs des frais optionnels définis par l'école
-  const feeAmounts = useMemo(() => resolveOptionalFees(schoolConfig.optionalFeeAmounts), [schoolConfig.optionalFeeAmounts]);
+  // Montants des frais annexes de la classe choisie (définis dans les grilles tarifaires)
+  const feeAmounts = getOptionalFeeAmounts(selectedPlan);
+  const formatFee = (amount: number) => `+${amount.toLocaleString('fr-FR')}`;
 
   // Projected annual total
   const projectedTotal = useMemo(() => {
     const baseTuition = selectedPlan ? selectedPlan.totalTuition : 0;
     let total = baseTuition * (1 - discountRate / 100);
-    if (uniform) total += feeAmounts.uniform;
-    if (canteen) total += feeAmounts.canteen;
-    if (transport) total += feeAmounts.transport;
+    const amounts = getOptionalFeeAmounts(selectedPlan);
+    if (uniform) total += amounts.uniform;
+    if (canteen) total += amounts.canteen;
+    if (transport) total += amounts.transport;
     return total;
-  }, [selectedPlan, discountRate, uniform, canteen, transport, feeAmounts]);
+  }, [selectedPlan, discountRate, uniform, canteen, transport]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -309,7 +312,7 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
                   ) : (
                     feePlans.map((p) => (
                       <option key={p.classId} value={p.classId}>
-                        {p.className} ({p.level === 'COLLEGE' ? 'Collège' : 'Lycée'})
+                        {p.className} ({getLevelLabel(p.level)})
                       </option>
                     ))
                   )}
@@ -403,15 +406,15 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', justifyContent: 'center' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={uniform} onChange={(e) => setUniform(e.target.checked)} />
-                  <span>Tenue & Uniforme scolaire (+{formatCurrency(feeAmounts.uniform, schoolConfig.currency)})</span>
+                  <span>Tenue & Uniforme scolaire ({formatFee(feeAmounts.uniform)})</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={canteen} onChange={(e) => setCanteen(e.target.checked)} />
-                  <span>Demi-pension / Cantine (+{formatCurrency(feeAmounts.canteen, schoolConfig.currency)})</span>
+                  <span>Demi-pension / Cantine ({formatFee(feeAmounts.canteen)})</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={transport} onChange={(e) => setTransport(e.target.checked)} />
-                  <span>Transport scolaire (+{formatCurrency(feeAmounts.transport, schoolConfig.currency)})</span>
+                  <span>Transport scolaire ({formatFee(feeAmounts.transport)})</span>
                 </label>
               </div>
             </div>

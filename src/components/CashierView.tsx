@@ -134,10 +134,10 @@ export const CashierView: React.FC<CashierViewProps> = ({
   const studentsFinancialsMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof calculateStudentFinancials>>();
     students.forEach((s) => {
-      map.set(s.id, calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts));
+      map.set(s.id, calculateStudentFinancials(s, feePlans, payments));
     });
     return map;
-  }, [students, feePlans, payments, schoolConfig.optionalFeeAmounts]);
+  }, [students, feePlans, payments]);
 
   // Alert summary counts
   const alertCounts = useMemo(() => {
@@ -241,8 +241,8 @@ export const CashierView: React.FC<CashierViewProps> = ({
 
   const financialSummary = useMemo(() => {
     if (!selectedStudent) return null;
-    return calculateStudentFinancials(selectedStudent, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
-  }, [selectedStudent, feePlans, payments, schoolConfig.optionalFeeAmounts]);
+    return calculateStudentFinancials(selectedStudent, feePlans, payments);
+  }, [selectedStudent, feePlans, payments]);
 
   // Handle setting suggested payment amount
   const handleQuickAmount = (amount: number, target: string) => {

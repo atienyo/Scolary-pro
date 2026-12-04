@@ -26,6 +26,7 @@ import {
   SchoolLevel,
   PaymentStatus
 } from '../types';
+import { SCHOOL_LEVELS, getLevelInfo } from '../utils/levels';
 import { 
   formatCurrency, 
   calculateStudentFinancials, 
@@ -90,7 +91,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
       // Status filter
       if (selectedStatus !== 'ALL') {
-        const fin = calculateStudentFinancials(s, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+        const fin = calculateStudentFinancials(s, feePlans, payments);
         if (selectedStatus === 'UNPAID') {
           if (fin.remainingBalance <= 0) return false;
         } else if (selectedStatus === 'DUE_SOON') {
@@ -108,7 +109,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
 
       return matchesSearch && matchesClass && matchesLevel;
     });
-  }, [students, searchTerm, selectedClass, selectedLevel, selectedStatus, feePlans, payments, schoolConfig.optionalFeeAmounts]);
+  }, [students, searchTerm, selectedClass, selectedLevel, selectedStatus, feePlans, payments]);
 
   // Unique classes list
   const classesList = useMemo(() => {
@@ -120,8 +121,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
   // Student financial detail for modal
   const detailSummary = useMemo(() => {
     if (!detailStudent) return null;
-    return calculateStudentFinancials(detailStudent, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
-  }, [detailStudent, feePlans, payments, schoolConfig.optionalFeeAmounts]);
+    return calculateStudentFinancials(detailStudent, feePlans, payments);
+  }, [detailStudent, feePlans, payments]);
 
   // Student payments for modal
   const detailPayments = useMemo(() => {
@@ -187,9 +188,10 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
             onChange={(e) => setSelectedLevel(e.target.value)}
             className="form-select"
           >
-            <option value="ALL">Tous Niveaux (Collège & Lycée)</option>
-            <option value="COLLEGE">Collège (6ème - 3ème)</option>
-            <option value="LYCEE">Lycée (2nde - Tle)</option>
+            <option value="ALL">Tous les niveaux</option>
+            {SCHOOL_LEVELS.map((l) => (
+              <option key={l.value} value={l.value}>{l.label} ({l.range})</option>
+            ))}
           </select>
 
           {/* Filter Class */}
@@ -262,7 +264,7 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                 </tr>
               ) : (
                 filteredStudents.map((student) => {
-                  const fin = calculateStudentFinancials(student, feePlans, payments, undefined, schoolConfig.optionalFeeAmounts);
+                  const fin = calculateStudentFinancials(student, feePlans, payments);
                   const statusBadge = getStatusBadge(fin.status);
 
                   return (
@@ -304,8 +306,8 @@ export const StudentsView: React.FC<StudentsViewProps> = ({
                       <span style={{
                         padding: '0.2rem 0.5rem',
                         borderRadius: '4px',
-                        background: student.level === 'COLLEGE' ? '#eff6ff' : '#f0fdf4',
-                        color: student.level === 'COLLEGE' ? '#1d4ed8' : '#15803d',
+                        background: getLevelInfo(student.level).background,
+                        color: getLevelInfo(student.level).color,
                         fontWeight: 700,
                         fontSize: '0.75rem'
                       }}>
