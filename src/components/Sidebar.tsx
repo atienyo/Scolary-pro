@@ -281,7 +281,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </div>
 
-      {/* Footer info & Security stamp */}
+      {/* Pied : nom et version (l'état de la connexion est dans le badge de l'en-tête) */}
       <div style={{
         padding: '1rem',
         borderTop: '1px solid rgba(255, 255, 255, 0.08)',
@@ -289,10 +289,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         fontSize: '0.75rem',
         color: '#64748b'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', color: '#10b981' }}>
-          <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
-          <span style={{ fontWeight: 600, fontSize: '0.72rem' }}>Caisse sécurisée en ligne</span>
-        </div>
         <div>ScolarPay Pro • version 2.4</div>
       </div>
     </aside>
