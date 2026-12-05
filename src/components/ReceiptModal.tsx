@@ -17,7 +17,6 @@ import {
 import { PaymentTransaction, SchoolConfig } from '../types';
 import { formatCurrency, formatDate, getMethodDetails } from '../utils/formatters';
 
-import { pdfService } from '../services/pdfService';
 import { notificationService } from '../services/notificationService';
 
 interface ReceiptModalProps {
@@ -94,6 +93,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const handleDownloadPDF = async () => {
     setIsGeneratingPdf(true);
     try {
+      // Générateur de PDF (jsPDF) téléchargé seulement au premier clic
+      const { pdfService } = await import('../services/pdfService');
       await pdfService.generateReceiptPDF(
         payment,
         schoolConfig,

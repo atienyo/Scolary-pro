@@ -1,20 +1,43 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
-import { DashboardView } from './components/DashboardView';
-import { CashierView } from './components/CashierView';
-import { StudentsView } from './components/StudentsView';
-import { OverdueView } from './components/OverdueView';
-import { FeeSettingsView } from './components/FeeSettingsView';
-import { SchoolSettingsView } from './components/SchoolSettingsView';
-import { ReceiptModal } from './components/ReceiptModal';
-import { DailyRegisterModal } from './components/DailyRegisterModal';
-import { CashReportModal } from './components/CashReportModal';
-import { NewStudentModal } from './components/NewStudentModal';
-import { AuthView } from './components/AuthView';
-import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { LandingPageView } from './components/LandingPageView';
-import { TeamView } from './components/TeamView';
+
+// Chargement à la demande : chaque écran et chaque fenêtre est téléchargé seulement quand il s'ouvre.
+// La page d'accueil publique n'embarque donc ni l'application, ni le générateur de PDF.
+const DashboardView = lazy(() => import('./components/DashboardView').then((m) => ({ default: m.DashboardView })));
+const CashierView = lazy(() => import('./components/CashierView').then((m) => ({ default: m.CashierView })));
+const StudentsView = lazy(() => import('./components/StudentsView').then((m) => ({ default: m.StudentsView })));
+const OverdueView = lazy(() => import('./components/OverdueView').then((m) => ({ default: m.OverdueView })));
+const FeeSettingsView = lazy(() => import('./components/FeeSettingsView').then((m) => ({ default: m.FeeSettingsView })));
+const SchoolSettingsView = lazy(() => import('./components/SchoolSettingsView').then((m) => ({ default: m.SchoolSettingsView })));
+const TeamView = lazy(() => import('./components/TeamView').then((m) => ({ default: m.TeamView })));
+const ReceiptModal = lazy(() => import('./components/ReceiptModal').then((m) => ({ default: m.ReceiptModal })));
+const DailyRegisterModal = lazy(() => import('./components/DailyRegisterModal').then((m) => ({ default: m.DailyRegisterModal })));
+const CashReportModal = lazy(() => import('./components/CashReportModal').then((m) => ({ default: m.CashReportModal })));
+const NewStudentModal = lazy(() => import('./components/NewStudentModal').then((m) => ({ default: m.NewStudentModal })));
+const ChangePasswordModal = lazy(() => import('./components/ChangePasswordModal').then((m) => ({ default: m.ChangePasswordModal })));
+const AuthView = lazy(() => import('./components/AuthView').then((m) => ({ default: m.AuthView })));
+const LandingPageView = lazy(() => import('./components/LandingPageView').then((m) => ({ default: m.LandingPageView })));
+
+// Indicateur affiché pendant le téléchargement d'un écran
+const ViewLoader: React.FC<{ fullScreen?: boolean }> = ({ fullScreen }) => (
+  <div style={{
+    minHeight: fullScreen ? '100vh' : '40vh',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: fullScreen ? '#0f172a' : 'transparent'
+  }}>
+    <div style={{
+      width: '36px',
+      height: '36px',
+      border: `4px solid ${fullScreen ? 'rgba(255,255,255,0.1)' : 'rgba(99,102,241,0.15)'}`,
+      borderTopColor: '#6366f1',
+      borderRadius: '50%',
+      animation: 'spin 0.8s linear infinite'
+    }} />
+  </div>
+);
 import { can, canOpenTab } from './utils/permissions';
 
 import { 
@@ -514,21 +537,25 @@ export function App() {
   if (!currentUser) {
     if (publicView === 'LANDING') {
       return (
-        <LandingPageView
-          onStartDemo={handleStartDemo}
-          onOpenLogin={() => setPublicView('LOGIN')}
-          onOpenSignUp={() => setPublicView('SIGNUP')}
-        />
+        <Suspense fallback={<ViewLoader fullScreen />}>
+          <LandingPageView
+            onStartDemo={handleStartDemo}
+            onOpenLogin={() => setPublicView('LOGIN')}
+            onOpenSignUp={() => setPublicView('SIGNUP')}
+          />
+        </Suspense>
       );
     }
 
     return (
-      <AuthView 
-        onAuthSuccess={handleAuthSuccess} 
-        onBackToHome={() => setPublicView('LANDING')}
-        initialTab={publicView === 'SIGNUP' ? 'SIGNUP' : 'LOGIN'}
-        invitedEmail={pendingInvitation}
-      />
+      <Suspense fallback={<ViewLoader fullScreen />}>
+        <AuthView
+          onAuthSuccess={handleAuthSuccess}
+          onBackToHome={() => setPublicView('LANDING')}
+          initialTab={publicView === 'SIGNUP' ? 'SIGNUP' : 'LOGIN'}
+          invitedEmail={pendingInvitation}
+        />
+      </Suspense>
     );
   }
 
@@ -645,6 +672,7 @@ export function App() {
         />
 
         {/* Dynamic View Router */}
+        <Suspense fallback={<ViewLoader />}>
         {visibleTab === 'dashboard' && (
           <DashboardView
             students={students}
@@ -719,6 +747,7 @@ export function App() {
         {visibleTab === 'team' && (
           <TeamView schoolId={schoolId} currentUserId={currentUser.id} />
         )}
+        </Suspense>
       </main>
 
       {/* Mobile Bottom Navigation Bar (Phones & Tablets) */}
@@ -789,6 +818,7 @@ export function App() {
         </button>
       </nav>
 
+      <Suspense fallback={null}>
       {/* Official Receipt Modal */}
       {activeReceipt && (
         <ReceiptModal
@@ -847,6 +877,7 @@ export function App() {
           onClose={() => setShowChangePassword(false)}
         />
       )}
+      </Suspense>
 
       {/* Erreur d'enregistrement : reste affichée jusqu'à fermeture */}
       {errorNotice && (
