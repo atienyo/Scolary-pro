@@ -11,6 +11,7 @@ import {
   Coins,
   Cloud,
   CloudOff,
+  RefreshCw,
   CheckCircle2,
   LogOut,
   KeyRound,
@@ -31,9 +32,35 @@ interface HeaderProps {
   onQuickSearch: (query: string) => void;
   onLogout?: () => void;
   onOpenChangePassword?: () => void;
-  isSupabaseConnected?: boolean;
+  connectionStatus?: ConnectionStatus;
   onToggleMobileSidebar?: () => void;
 }
+
+export type ConnectionStatus = 'online' | 'connecting' | 'offline' | 'demo';
+
+// Badge d'état affiché à côté de l'heure (aucun nom technique visible par l'école)
+const CONNECTION_BADGE: Record<ConnectionStatus, { label: string; title: string; color: string; background: string; border: string }> = {
+  online: {
+    label: 'En ligne',
+    title: 'En ligne : les opérations sont enregistrées sur le serveur',
+    color: '#065f46', background: '#ecfdf5', border: '#a7f3d0',
+  },
+  connecting: {
+    label: 'Connexion…',
+    title: 'Connexion à votre établissement en cours',
+    color: '#475569', background: '#f8fafc', border: 'var(--border-color)',
+  },
+  offline: {
+    label: 'Hors ligne',
+    title: "Établissement injoignable : vérifiez la connexion Internet puis rechargez la page. N'encaissez pas tant que ce badge est affiché.",
+    color: '#b91c1c', background: '#fef2f2', border: '#fecaca',
+  },
+  demo: {
+    label: 'Démo',
+    title: 'Mode démo : les données restent sur cet appareil',
+    color: 'var(--text-muted)', background: '#f8fafc', border: 'var(--border-color)',
+  },
+};
 
 export const Header: React.FC<HeaderProps> = ({
   schoolConfig,
@@ -45,9 +72,10 @@ export const Header: React.FC<HeaderProps> = ({
   onQuickSearch,
   onLogout,
   onOpenChangePassword,
-  isSupabaseConnected = false,
+  connectionStatus = 'demo',
   onToggleMobileSidebar,
 }) => {
+  const badge = CONNECTION_BADGE[connectionStatus];
   const [time, setTime] = useState<string>('');
   const [dateStr, setDateStr] = useState<string>('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -168,23 +196,21 @@ export const Header: React.FC<HeaderProps> = ({
             display: 'flex',
             alignItems: 'center',
             gap: '0.4rem',
-            background: isSupabaseConnected ? '#ecfdf5' : '#f8fafc',
-            border: `1px solid ${isSupabaseConnected ? '#a7f3d0' : 'var(--border-color)'}`,
+            background: badge.background,
+            border: `1px solid ${badge.border}`,
             borderRadius: 'var(--radius-full)',
             padding: '0.35rem 0.65rem',
             fontSize: '0.75rem',
             fontWeight: 600,
-            color: isSupabaseConnected ? '#065f46' : 'var(--text-muted)'
+            color: badge.color
           }}
-          title={isSupabaseConnected
-            ? 'En ligne : les opérations sont enregistrées sur le serveur'
-            : 'Mode démo : les données restent sur cet appareil'}
+          title={badge.title}
         >
-          {isSupabaseConnected
-            ? <Cloud size={13} color="#10b981" />
-            : <CloudOff size={13} color="var(--text-muted)" />}
-          <span className="hide-on-mobile">{isSupabaseConnected ? 'En ligne' : 'Démo'}</span>
-          {isSupabaseConnected && <CheckCircle2 size={12} color="#10b981" />}
+          {connectionStatus === 'online' && <Cloud size={13} color="#10b981" />}
+          {connectionStatus === 'connecting' && <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} />}
+          {(connectionStatus === 'offline' || connectionStatus === 'demo') && <CloudOff size={13} color={badge.color} />}
+          <span className="hide-on-mobile">{badge.label}</span>
+          {connectionStatus === 'online' && <CheckCircle2 size={12} color="#10b981" />}
         </div>
 
         {/* Clock & Date Badge - Hidden on mobile screen */}

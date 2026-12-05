@@ -55,6 +55,8 @@ export function App() {
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   // École de l'utilisateur connecté. Null = mode démo / local (rien n'est envoyé à Supabase)
   const [schoolId, setSchoolId] = useState<string | null>(null);
+  // Utilisateur pour lequel la recherche de l'école est terminée (sert au badge « Connexion… »)
+  const [schoolLookupDoneFor, setSchoolLookupDoneFor] = useState<string | null>(null);
 
   // Application state with localStorage cache fallbacks
   const [schoolConfig, setSchoolConfig] = useState<SchoolConfig>(() => {
@@ -159,6 +161,7 @@ export function App() {
       setSchoolId(membership?.schoolId ?? null);
       storageService.setSchool(membership?.schoolId ?? null);
       setMemberRole(membership?.role ?? null);
+      setSchoolLookupDoneFor(currentUserId);
     });
     return () => {
       cancelled = true;
@@ -621,7 +624,13 @@ export function App() {
           schoolConfig={schoolConfig}
           currentRole={currentRole}
           currentUser={currentUser}
-          isSupabaseConnected={Boolean(schoolId)}
+          connectionStatus={
+            schoolId ? 'online'
+            // Démo (bouton « Tester la démo », id 'demo-user') ou application sans serveur configuré
+            : !supabaseService.isConfigured() || currentUser.id === 'demo-user' ? 'demo'
+            : schoolLookupDoneFor === currentUser.id ? 'offline'
+            : 'connecting'
+          }
           onToggleMobileSidebar={() => setIsMobileSidebarOpen(prev => !prev)}
           onOpenCashier={() => setCurrentTab('cashier')}
           onOpenDailyRegister={() => setShowDailyRegister(true)}
