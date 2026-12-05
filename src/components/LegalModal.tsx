@@ -340,7 +340,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </div>
 
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff', marginTop: '1.25rem', marginBottom: '0.5rem' }}>
-                1. Architecture et Cloisonnement des Données (Multi-Tenant)
+                1. Architecture et Cloisonnement des Données (chaque établissement séparé)
               </h3>
               <p>
                 Chaque école dispose d'un espace logique étanche. Les caissiers et économes d'un établissement ne peuvent en aucun cas accéder aux enregistrements d'une autre école. L'accès est protégé par la technologie Row Level Security (RLS) certifiée au niveau de la base de données.

@@ -293,7 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
           <span style={{ fontWeight: 600, fontSize: '0.72rem' }}>Caisse sécurisée en ligne</span>
         </div>
-        <div>EduPay SaaS v2.4 • Multi-tenant</div>
+        <div>ScolarPay Pro • version 2.4</div>
       </div>
     </aside>
   );
