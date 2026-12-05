@@ -276,18 +276,40 @@ BEGIN
   ORDER BY m.created_at
   LIMIT 1;
 
+  SELECT lower(u.email), (u.email_confirmed_at IS NOT NULL) INTO v_email, v_confirmed
+  FROM auth.users u WHERE u.id = v_uid;
+
+  -- Invitation en attente pour cette adresse (adresse confirmée uniquement)
+  IF v_confirmed THEN
+    SELECT * INTO v_invite FROM school_invitations
+    WHERE lower(email) = v_email AND accepted_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1;
+  END IF;
+
+  -- Personne invitée qui s'était déjà connectée avant l'invitation : la connexion lui avait
+  -- créé une école vide dont elle est directrice. On supprime cette école vide pour qu'elle
+  -- rejoigne l'école qui l'invite. Une école qui contient des données n'est jamais supprimée :
+  -- dans ce cas l'invitation reste en attente.
+  IF v_school IS NOT NULL AND v_invite.id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM school_members m
+    WHERE m.user_id = v_uid AND (
+      m.school_id = v_invite.school_id
+      OR NOT EXISTS (SELECT 1 FROM schools s WHERE s.id = m.school_id AND s.created_by = v_uid)
+      OR EXISTS (SELECT 1 FROM school_members o WHERE o.school_id = m.school_id AND o.user_id <> v_uid)
+      OR EXISTS (SELECT 1 FROM students st WHERE st.school_id = m.school_id)
+      OR EXISTS (SELECT 1 FROM payments p WHERE p.school_id = m.school_id)
+      OR EXISTS (SELECT 1 FROM online_payments op WHERE op.school_id = m.school_id)
+      OR EXISTS (SELECT 1 FROM school_invitations si WHERE si.school_id = m.school_id)
+    )
+  ) THEN
+    DELETE FROM schools s
+    WHERE s.created_by = v_uid
+      AND s.id IN (SELECT m.school_id FROM school_members m WHERE m.user_id = v_uid);
+    v_school := NULL;
+  END IF;
+
   IF v_school IS NULL THEN
-    SELECT lower(u.email), (u.email_confirmed_at IS NOT NULL) INTO v_email, v_confirmed
-    FROM auth.users u WHERE u.id = v_uid;
-
-    -- Invitation en attente pour cette adresse (adresse confirmée uniquement)
-    IF v_confirmed THEN
-      SELECT * INTO v_invite FROM school_invitations
-      WHERE lower(email) = v_email AND accepted_at IS NULL
-      ORDER BY created_at DESC
-      LIMIT 1;
-    END IF;
-
     IF v_invite.id IS NOT NULL THEN
       INSERT INTO school_members (school_id, user_id, role)
       VALUES (v_invite.school_id, v_uid, v_invite.role)
