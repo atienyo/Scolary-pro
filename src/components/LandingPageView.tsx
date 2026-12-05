@@ -95,7 +95,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
   const faqData = [
     {
       q: "L'application fonctionne-t-elle sans connexion Internet ?",
-      a: "Oui ! ScolarPay Pro intègre un mode local intelligent. Vous pouvez continuer à encaisser au guichet et imprimer vos reçus en continu. Dès que la connexion est rétablie, les données se synchronisent automatiquement avec le Cloud sécurisé Supabase."
+      a: "Oui ! ScolarPay Pro intègre un mode local intelligent. Vous pouvez continuer à encaisser au guichet et imprimer vos reçus en continu. Dès que la connexion est rétablie, les données se synchronisent automatiquement avec le serveur sécurisé."
     },
     {
       q: "Quels modes de paiement sont pris en charge ?",
@@ -936,7 +936,7 @@ export const LandingPageView: React.FC<LandingPageViewProps> = ({
                 </li>
                 <li className="pricing-feature-item">
                   <Check size={16} color="#10b981" />
-                  <span>Synchronisation Cloud Supabase + Backup</span>
+                  <span>Synchronisation Cloud sécurisée + Sauvegarde</span>
                 </li>
                 <li className="pricing-feature-item">
                   <Check size={16} color="#10b981" />

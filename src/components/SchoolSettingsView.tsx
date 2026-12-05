@@ -402,7 +402,7 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
             }}>
               <Sparkles size={18} color="#f59e0b" />
               <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                5. Identité Visuelle & Fichiers Cloud (Supabase Storage)
+                5. Identité Visuelle & Fichiers en ligne
               </h3>
             </div>
 
@@ -480,7 +480,7 @@ export const SchoolSettingsView: React.FC<SchoolSettingsViewProps> = ({
                   <span>{isUploadingLogo ? 'Upload en cours...' : 'Changer le Logo'}</span>
                 </label>
                 <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '0.4rem' }}>
-                  PNG, JPG ou SVG (Max. 2 Mo) - Stocké sur Supabase Cloud
+                  PNG, JPG ou SVG (Max. 2 Mo) - Stocké en ligne
                 </div>
               </div>
 

@@ -255,7 +255,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             color: '#64748b'
           }}>
             <ShieldCheck size={16} color="#4f46e5" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>Votre nouveau mot de passe sera immédiatement appliqué et sécurisé via Supabase Auth.</span>
+            <span>Votre nouveau mot de passe sera immédiatement appliqué et sécurisé.</span>
           </div>
 
           {/* Action Buttons */}

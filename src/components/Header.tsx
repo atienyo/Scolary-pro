@@ -9,8 +9,8 @@ import {
   UserCheck, 
   FileSpreadsheet,
   Coins,
-  Database,
   Cloud,
+  CloudOff,
   CheckCircle2,
   LogOut,
   KeyRound,
@@ -176,10 +176,14 @@ export const Header: React.FC<HeaderProps> = ({
             fontWeight: 600,
             color: isSupabaseConnected ? '#065f46' : 'var(--text-muted)'
           }}
-          title={isSupabaseConnected ? 'Connecté à Supabase Cloud DB' : 'Mode Local'}
+          title={isSupabaseConnected
+            ? 'En ligne : les opérations sont enregistrées sur le serveur'
+            : 'Mode démo : les données restent sur cet appareil'}
         >
-          <Database size={13} color={isSupabaseConnected ? '#10b981' : 'var(--text-muted)'} />
-          <span className="hide-on-mobile">{isSupabaseConnected ? 'Supabase' : 'Local'}</span>
+          {isSupabaseConnected
+            ? <Cloud size={13} color="#10b981" />
+            : <CloudOff size={13} color="var(--text-muted)" />}
+          <span className="hide-on-mobile">{isSupabaseConnected ? 'En ligne' : 'Démo'}</span>
           {isSupabaseConnected && <CheckCircle2 size={12} color="#10b981" />}
         </div>
 

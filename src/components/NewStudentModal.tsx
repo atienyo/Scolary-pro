@@ -197,7 +197,7 @@ export const NewStudentModal: React.FC<NewStudentModalProps> = ({
                   Photo d'identité (Optionnel)
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#64748b', marginBottom: '0.35rem' }}>
-                  Enregistrée dans Supabase Storage pour le dossier scolaire
+                  Enregistrée en ligne dans le dossier scolaire
                 </div>
                 <input
                   type="file"

@@ -329,7 +329,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '14px', padding: '1rem' }}>
                   <div style={{ color: '#34d399', marginBottom: '0.4rem' }}><Database size={20} /></div>
                   <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#fff' }}>Sauvegardes Quotidiennes</div>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '4px' }}>Snapshots automatiques toutes les 24h avec réplication multi-régions Cloud Supabase.</div>
+                  <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '4px' }}>Snapshots automatiques toutes les 24h avec réplication sur le Cloud sécurisé.</div>
                 </div>
 
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '14px', padding: '1rem' }}>
