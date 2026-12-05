@@ -236,6 +236,25 @@ export const supabaseService = {
     return { ok: true };
   },
 
+  // E-mail d'invitation envoyé par le serveur (/api/team/invite-email, via Brevo)
+  async sendInvitationEmail(schoolId: string, email: string): Promise<{ sent: boolean; error?: string; notConfigured?: boolean }> {
+    if (!supabase) return { sent: false, error: 'Supabase non configuré.' };
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) return { sent: false, error: 'Session expirée. Reconnectez-vous.' };
+    try {
+      const res = await fetch('/api/team/invite-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ schoolId, email }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!data) return { sent: false, error: "Service d'envoi injoignable." };
+      return { sent: Boolean(data.sent), error: data.error, notConfigured: data.reason === 'not_configured' };
+    } catch {
+      return { sent: false, error: "Service d'envoi injoignable." };
+    }
+  },
+
   async revokeInvitation(invitationId: string): Promise<WriteResult> {
     if (!supabase) return { ok: false, error: 'Supabase non configuré.' };
     const { error } = await supabase.rpc('revoke_invitation', { p_invitation: invitationId });

@@ -100,16 +100,34 @@ export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) =
     }
   };
 
+  // Envoi de l'e-mail d'invitation ; en cas d'échec, WhatsApp et « Copier le message » restent disponibles
+  const sendEmail = async (target: string) => {
+    if (!schoolId) return;
+    const res = await supabaseService.sendInvitationEmail(schoolId, target);
+    if (res.sent) {
+      setInfo(`Invitation enregistrée et e-mail envoyé à ${target}. Vous pouvez aussi la prévenir par WhatsApp.`);
+      setError(null);
+    } else {
+      setInfo(`Invitation enregistrée pour ${target}, mais l'e-mail n'a pas pu partir${res.notConfigured ? " (envoi d'e-mail non configuré)" : ''}. Prévenez cette personne avec « WhatsApp » ou « Copier le message » ci-dessous.`);
+      if (res.error && !res.notConfigured) setError(res.error);
+    }
+  };
+
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!schoolId || !email.trim()) return;
+    const target = email.trim().toLowerCase();
     setIsSending(true);
-    await run(
-      supabaseService.inviteMember(schoolId, email.trim(), role),
-      `Invitation enregistrée pour ${email.trim()}. Aucun e-mail n'est envoyé automatiquement : prévenez cette personne avec le bouton « WhatsApp » ou « Copier le message » dans « Invitations en attente » ci-dessous.`
-    );
+    const res = await supabaseService.inviteMember(schoolId, target, role);
+    if (res.ok) {
+      await sendEmail(target);
+      await loadTeam();
+      setEmail('');
+    } else {
+      setError(res.error || 'Action refusée.');
+      setInfo(null);
+    }
     setIsSending(false);
-    setEmail('');
   };
 
   if (!schoolId) {
@@ -193,7 +211,7 @@ export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) =
           <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{ROLE_DESCRIPTIONS[role]}</div>
           <div>
             <button type="submit" className="btn btn-primary" disabled={isSending || !email.trim()}>
-              <Mail size={16} /> {isSending ? 'Envoi…' : 'Enregistrer l\'invitation'}
+              <Mail size={16} /> {isSending ? 'Envoi…' : 'Inviter et envoyer l\'e-mail'}
             </button>
           </div>
         </form>
@@ -269,6 +287,14 @@ export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) =
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '0.4rem 0.7rem' }}
+                  onClick={() => sendEmail(inv.email)}
+                >
+                  <Mail size={15} /> Renvoyer l'e-mail
+                </button>
                 <InviteShareButtons
                   email={inv.email}
                   role={inv.role}
@@ -285,8 +311,8 @@ export const TeamView: React.FC<TeamViewProps> = ({ schoolId, currentUserId }) =
             </div>
           ))}
           <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-            ScolarPay n'envoie pas d'e-mail d'invitation : envoyez le message par WhatsApp ou copiez-le.
-            La personne crée son compte avec cette adresse e-mail ; après confirmation de son e-mail,
+            Un e-mail d'invitation part automatiquement ; vous pouvez aussi prévenir la personne par WhatsApp.
+            Elle crée son compte avec cette adresse e-mail ; après confirmation de son e-mail,
             elle rejoint automatiquement votre établissement.
           </div>
         </div>

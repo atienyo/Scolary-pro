@@ -19,7 +19,7 @@ npx vercel dev    # Vite + the /api serverless functions (needed to exercise Mon
 
 There is no test framework and there are no tests.
 
-Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, then `supabase_cachet.sql`, then `supabase_storage.sql`, then `supabase_roles.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling. `supabase_schema.sql` enables RLS but creates **no** policy: never add a `USING (true)` policy there, it would expose every school's data.
+Supabase credentials go in `.env` as `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). On Vercel the client also accepts `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `_PUBLISHABLE_KEY`, created by the Vercel ↔ Supabase integration (`envPrefix` in `vite.config.ts`, selection in `src/lib/supabase.ts`). The server-only variables `MONEROO_SECRET_KEY`, `MONEROO_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` and `BREVO_SENDER_NAME` live in Vercel env settings and must never be prefixed `VITE_`. `supabase_schema.sql`, then `supabase_moneroo.sql`, then `supabase_multi_ecoles.sql`, then `supabase_niveaux.sql`, then `supabase_cachet.sql`, then `supabase_storage.sql`, then `supabase_roles.sql`, are run manually in the Supabase SQL Editor. There is no migration tooling. `supabase_schema.sql` enables RLS but creates **no** policy: never add a `USING (true)` policy there, it would expose every school's data.
 
 ## Architecture
 
@@ -70,7 +70,10 @@ Receipts, exports and messages are all generated in the browser:
 
 Wave, Orange Money and MTN MoMo selected at the counter are **recorded manually**. The only gateway is Moneroo (see below).
 
-### Moneroo online payments (`api/`: the only server code)
+### Staff invitation e-mail (`api/team/invite-email.ts`)
+`TeamView` records the invitation with the RPC `invite_member`, then calls `POST /api/team/invite-email` with the Supabase token. The server checks that the caller is DIRECTOR or ADMIN of the school and that a pending invitation exists for that address, then sends a French e-mail through the Brevo transactional API (`BREVO_API_KEY`, sender `BREVO_SENDER_EMAIL`). Without these variables it answers 503 `not_configured` and the WhatsApp / « Copier le message » buttons remain the fallback. Supabase Auth e-mails (confirmation, password reset…) go through Brevo SMTP, configured in the Supabase dashboard, with French templates.
+
+### Moneroo online payments (`api/`)
 Vercel functions written with the Web signature (`export async function POST(request: Request)`). Shared code lives in `api/_lib/`; the `_` prefix keeps it from becoming an endpoint. Relative imports need a `.js` extension (ESM, `module: nodenext`). The design follows `izisaas mobile money skills/`.
 - **Flow:** in `CashierView`, the method `MONEROO` opens `MonerooCheckoutModal`. It calls `POST /api/moneroo/initialize`, which requires the Supabase access token as `Authorization: Bearer`. The server re-reads the student and school from the database, inserts an `online_payments` row as `pending` **before** calling Moneroo, and returns `checkoutUrl`. The cashier shares it by QR code or WhatsApp.
 - **Confirmation:** `POST /api/moneroo/webhook` checks the HMAC over the raw body, deduplicates through `processed_events`, then re-queries Moneroo's verify API. `GET /api/moneroo/status?ref=` also re-queries Moneroo while a row is pending, so a payment is still recorded when the webhook never arrives. Both paths call `settleOnlinePayment` in `api/_lib/onlinePayments.ts`, which rejects a wrong amount or currency.
