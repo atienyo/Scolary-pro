@@ -36,12 +36,17 @@ import { supabaseService } from './services/supabaseService';
 import { authService } from './services/authService';
 import { realtimeService } from './services/realtimeService';
 import { storageService } from './services/storageService';
-import { Zap, CheckCircle2, Sparkles, X, LayoutDashboard, DollarSign, Users, AlertTriangle, Menu } from 'lucide-react';
+import { readInvitationFromUrl, clearInvitationFromUrl } from './utils/invitationLink';
+import { Zap, CheckCircle2, Sparkles, X, LayoutDashboard, DollarSign, Users, AlertTriangle, Menu, Mail, LogOut } from 'lucide-react';
 
 export function App() {
   // Authentication & Public View State
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [publicView, setPublicView] = useState<'LANDING' | 'LOGIN' | 'SIGNUP'>('LANDING');
+  // Adresse de l'invitation quand la page est ouverte depuis le lien de l'e-mail (#invitation=…)
+  const [pendingInvitation, setPendingInvitation] = useState<string | null>(() => readInvitationFromUrl());
+  const [publicView, setPublicView] = useState<'LANDING' | 'LOGIN' | 'SIGNUP'>(() =>
+    readInvitationFromUrl() ? 'SIGNUP' : 'LANDING'
+  );
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
   const [showChangePassword, setShowChangePassword] = useState<boolean>(false);
   const [liveNotification, setLiveNotification] = useState<{ title: string; subtitle: string; amount?: number } | null>(null);
@@ -118,6 +123,26 @@ export function App() {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, []);
+
+  // Lien d'invitation ouvert alors que l'application était déjà chargée
+  useEffect(() => {
+    const onHashChange = () => {
+      const invited = readInvitationFromUrl();
+      if (invited) {
+        setPendingInvitation(invited);
+        setPublicView('SIGNUP');
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // La personne invitée est connectée avec la bonne adresse : l'invitation est traitée par ensure_my_school,
+  // on retire le lien de la barre d'adresse (à la déconnexion, pendingInvitation est relu depuis l'URL)
+  const currentUserEmail = currentUser?.email?.toLowerCase();
+  useEffect(() => {
+    if (pendingInvitation && currentUserEmail === pendingInvitation) clearInvitationFromUrl();
+  }, [pendingInvitation, currentUserEmail]);
 
   // Rattache l'utilisateur connecté à son école (créée automatiquement au premier login)
   const currentUserId = currentUser?.id;
@@ -334,6 +359,7 @@ export function App() {
     setSchoolId(null);
     setMemberRole(null);
     setCurrentUser(null);
+    setPendingInvitation(readInvitationFromUrl());
     setPublicView('LANDING');
   };
 
@@ -498,7 +524,73 @@ export function App() {
         onAuthSuccess={handleAuthSuccess} 
         onBackToHome={() => setPublicView('LANDING')}
         initialTab={publicView === 'SIGNUP' ? 'SIGNUP' : 'LOGIN'}
+        invitedEmail={pendingInvitation}
       />
+    );
+  }
+
+  // Lien d'invitation ouvert dans un navigateur où quelqu'un d'autre est connecté (ex. le directeur)
+  if (pendingInvitation && currentUserEmail !== pendingInvitation) {
+    const dismissInvitation = () => {
+      setPendingInvitation(null);
+      clearInvitationFromUrl();
+    };
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%)',
+        padding: '1.5rem'
+      }}>
+        <div style={{
+          width: '100%',
+          maxWidth: '460px',
+          background: '#ffffff',
+          borderRadius: '20px',
+          padding: '2rem',
+          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+          textAlign: 'center'
+        }}>
+          <div style={{
+            width: '52px', height: '52px', borderRadius: '14px', background: '#eef2ff', color: '#4f46e5',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem'
+          }}>
+            <Mail size={26} />
+          </div>
+          <h2 style={{ margin: '0 0 0.75rem', fontSize: '1.2rem', fontWeight: 800, color: '#1e293b' }}>
+            Cette invitation n'est pas pour ce compte
+          </h2>
+          <p style={{ margin: '0 0 0.5rem', fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+            L'invitation est destinée à <strong>{pendingInvitation}</strong>.
+          </p>
+          <p style={{ margin: '0 0 1.5rem', fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+            Ce navigateur est connecté avec <strong>{currentUser.email}</strong>.
+            Déconnectez-vous pour que la personne invitée crée son compte.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ width: '100%', justifyContent: 'center', marginBottom: '0.75rem' }}
+            onClick={async () => {
+              await handleLogout();
+              setPublicView('SIGNUP');
+            }}
+          >
+            <LogOut size={17} />
+            <span>Me déconnecter et créer le compte invité</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ width: '100%', justifyContent: 'center' }}
+            onClick={dismissInvitation}
+          >
+            Rester connecté avec {currentUser.email}
+          </button>
+        </div>
+      </div>
     );
   }
 

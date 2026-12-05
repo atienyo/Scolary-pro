@@ -74,6 +74,8 @@ export async function POST(request: Request): Promise<Response> {
   const inviterMeta = userData.user.user_metadata || {};
   const inviter = escapeHtml(String(inviterMeta.full_name || inviterMeta.name || 'Le directeur'));
   const appUrl = (process.env.APP_URL?.replace(/\/$/, '') || new URL(request.url).origin);
+  // Le lien ouvre le formulaire d'inscription avec l'adresse déjà remplie (fragment #, jamais envoyé au serveur)
+  const inviteUrl = escapeHtml(`${appUrl}/#invitation=${encodeURIComponent(invitation.email)}`);
   const safeEmail = escapeHtml(invitation.email);
 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1e293b">
@@ -82,10 +84,10 @@ export async function POST(request: Request): Promise<Response> {
   <p>${inviter} vous invite sur ScolarPay Pro avec le rôle <strong>${escapeHtml(roleLabel)}</strong>.</p>
   <ol style="padding-left:18px;line-height:1.6">
     <li>Cliquez sur le bouton ci-dessous.</li>
-    <li>Choisissez « Créer un compte école » avec l'adresse <strong>${safeEmail}</strong>.</li>
+    <li>Créez votre compte avec l'adresse <strong>${safeEmail}</strong> (elle est déjà remplie).</li>
     <li>Confirmez votre e-mail avec le lien reçu, puis connectez-vous.</li>
   </ol>
-  <p style="margin:24px 0"><a href="${appUrl}" style="background:#4f46e5;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Créer mon compte</a></p>
+  <p style="margin:24px 0"><a href="${inviteUrl}" style="background:#4f46e5;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Créer mon compte</a></p>
   <p style="font-size:13px;color:#64748b">Vous rejoindrez automatiquement ${schoolName}. Si vous ne vous attendiez pas à cette invitation, ignorez cet e-mail.</p>
 </div>`;
 

@@ -21,6 +21,8 @@ interface AuthViewProps {
   onAuthSuccess: (user: AuthUser) => void;
   onBackToHome?: () => void;
   initialTab?: 'LOGIN' | 'SIGNUP';
+  // Adresse d'une invitation (lien de l'e-mail) : pré-remplie dans le formulaire
+  invitedEmail?: string | null;
 }
 
 type AuthTab = 'LOGIN' | 'SIGNUP' | 'FORGOT';
@@ -49,12 +51,13 @@ const GoogleIcon: React.FC = () => (
 export const AuthView: React.FC<AuthViewProps> = ({ 
   onAuthSuccess, 
   onBackToHome,
-  initialTab = 'LOGIN'
+  initialTab = 'LOGIN',
+  invitedEmail
 }) => {
   const [activeTab, setActiveTab] = useState<AuthTab>(initialTab);
 
   // Form states
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(invitedEmail || '');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   // Le rôle réel est attribué par l'école (invitation) ou DIRECTOR pour une nouvelle école
@@ -309,6 +312,30 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
         {/* Content Area */}
         <div style={{ padding: '1.75rem 2rem 2rem' }}>
+          {invitedEmail && activeTab !== 'FORGOT' && (
+            <div style={{
+              padding: '0.8rem 1rem',
+              borderRadius: '10px',
+              background: '#eef2ff',
+              border: '1px solid #c7d2fe',
+              color: '#3730a3',
+              fontSize: '0.825rem',
+              lineHeight: 1.45,
+              marginBottom: '1.25rem',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '0.5rem'
+            }}>
+              <Mail size={17} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+              <span>
+                Invitation pour <strong>{invitedEmail}</strong>.{' '}
+                {activeTab === 'SIGNUP'
+                  ? 'Créez votre compte avec cette adresse : vous rejoindrez directement votre établissement. Vous avez déjà un compte ? Cliquez sur « Se connecter ».'
+                  : 'Connectez-vous avec cette adresse pour rejoindre votre établissement.'}
+              </span>
+            </div>
+          )}
+
           {/* Feedback Alerts */}
           {errorMsg && (
             <div style={{

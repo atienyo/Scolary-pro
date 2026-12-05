@@ -4,6 +4,7 @@ import { TeamEntry, UserRole } from '../types';
 import { supabaseService } from '../services/supabaseService';
 import { ROLE_LABELS } from '../utils/permissions';
 import { formatDate } from '../utils/formatters';
+import { buildInvitationUrl } from '../utils/invitationLink';
 
 interface TeamViewProps {
   schoolId: string | null;
@@ -18,11 +19,11 @@ const ROLE_DESCRIPTIONS: Record<Exclude<UserRole, 'ADMIN'>, string> = {
 
 const ASSIGNABLE_ROLES: Exclude<UserRole, 'ADMIN'>[] = ['CASHIER', 'BURSAR', 'DIRECTOR'];
 
-// L'invitation n'envoie pas d'e-mail : le directeur transmet ce message lui-même
+// Message à transmettre soi-même (WhatsApp, copier), en plus de l'e-mail automatique
 const buildInviteMessage = (email: string, role: UserRole) =>
   `Bonjour, vous êtes invité(e) comme ${ROLE_LABELS[role]} sur ScolarPay Pro.\n\n` +
-  `1. Ouvrez ${window.location.origin}\n` +
-  `2. Cliquez sur « Créer un compte école » avec l'adresse ${email}\n` +
+  `1. Ouvrez ce lien : ${buildInvitationUrl(window.location.origin, email)}\n` +
+  `2. Créez votre compte avec l'adresse ${email} (elle est déjà remplie)\n` +
   `3. Confirmez votre e-mail avec le lien reçu, puis connectez-vous.\n\n` +
   `Vous rejoindrez automatiquement notre établissement.`;
 
